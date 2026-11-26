@@ -9,7 +9,9 @@
  *             └ {YYYY-MM-DD}_{HHmmss}.webm   ← 음성 메모 파일
  *
  * · 모든 시간은 Asia/Seoul(한국 시간) 기준입니다.
- * · 앱에서 저장할 때마다 오늘 문서의 "맨 끝"에 [HH:mm] 시간과 함께 기록이 덧붙습니다.
+ * · 앱에서 저장할 때마다 오늘 문서의 "맨 끝"에 HH:mm 시간과 함께 기록이 덧붙습니다.
+ * · 그날 문서를 처음 만들 때 다이어리 서식을 입힙니다.
+ *     종이 배경(#FFFDF9) · 넉넉한 여백 · 상단 날짜 헤더 · 시간 소제목 · 은은한 구분선
  * ==========================================================================
  */
 
@@ -27,12 +29,29 @@ var MAX_IMAGE_HEIGHT = 420;
 var MAX_IMAGES_PER_ENTRY = 8;
 /** 한 번에 저장할 수 있는 글자 수(안전 장치) */
 var MAX_TEXT_LENGTH = 20000;
-/** 시간 표시 색 */
-var TIMESTAMP_COLOR = '#1a73e8';
+/** 다이어리 종이 배경색 (따뜻한 미색) */
+var PAPER_COLOR = '#FFFDF9';
+/** 문서 여백(pt) — 위 · 아래 · 왼쪽 · 오른쪽 */
+var PAGE_MARGIN_TOP = 54;
+var PAGE_MARGIN_BOTTOM = 54;
+var PAGE_MARGIN_LEFT = 56;
+var PAGE_MARGIN_RIGHT = 56;
+/** 헤더 키커 색 ("JOURNAL · 2026") */
+var KICKER_COLOR = '#9C6B49';
+/** 날짜 제목 색 */
+var TITLE_COLOR = '#2B2118';
+/** 시간 소제목 글자색 (따뜻한 브라운) */
+var TIMESTAMP_COLOR = '#7D4221';
+/** 시간 소제목 글자 배경 (연한 베이지) */
+var TIMESTAMP_HIGHLIGHT = '#F3E8DE';
+/** 본문 글자색 */
+var BODY_COLOR = '#2F2923';
+/** 음성 메모 링크 색 */
+var VOICE_LINK_COLOR = '#7D4221';
+/** 음성 메모 링크 문구 (재생시간이 없을 때) */
+var VOICE_LINK_LABEL = '🎙️ 음성 메모 (파일 열기)';
 /** 오늘 문서에서 앱 화면에 보여줄 최근 기록 개수 */
 var RECENT_ENTRY_LIMIT = 5;
-/** 음성 메모 링크 문구 */
-var VOICE_LINK_LABEL = '🎙️ 음성 메모 듣기';
 /** GitHub Pages 앱 주소 (안내 페이지에 표시) */
 var PAGES_URL = 'https://kimyoungchic.github.io/journal/';
 
@@ -270,10 +289,10 @@ function readEntries_(doc) {
           }
         } catch (eImg) { imageCount = 0; }
 
-        var match = text.match(/^\s*\[(\d{1,2}:\d{2})\]\s*([\s\S]*)$/);
+        var stamp = timestampOf_(para, text);
 
-        if (match) {
-          current = { time: match[1], text: (match[2] || '').replace(/^\s+|\s+$/g, ''), photos: imageCount, hasVoice: false };
+        if (stamp) {
+          current = { time: stamp.time, text: stamp.rest || '', photos: imageCount, hasVoice: false };
           entries.push(current);
           continue;
         }
@@ -381,22 +400,18 @@ function saveJournalEntry(payload) {
     var body = doc.getBody();
     var isFirstEntry = isBodyEmpty_(body);
 
-    if (!isFirstEntry) {
-      body.appendHorizontalRule(); // 기록 사이 구분선
+    if (isFirstEntry) {
+      // 그날 처음 만든 문서 → 다이어리 서식(종이 배경 · 여백 · 날짜 헤더 · 구분선)
+      if (!hasHeader_(body)) writeHeader_(body, dateStr);
+    } else {
+      body.appendHorizontalRule(); // 기록과 기록 사이 은은한 구분선
     }
 
-    var tsPara;
-    if (isFirstEntry) {
-      var emptyPara = firstEmptyParagraph_(body);
-      tsPara = emptyPara ? emptyPara : body.appendParagraph('');
-      tsPara.setText('[' + timeStr + ']');
-    } else {
-      tsPara = body.appendParagraph('[' + timeStr + ']');
-    }
+    var tsPara = body.appendParagraph(timeStr);
     styleTimestamp_(tsPara);
 
     if (text) {
-      body.appendParagraph(text);
+      styleBodyText_(body.appendParagraph(text));
     }
 
     // 사진
@@ -427,11 +442,9 @@ function saveJournalEntry(payload) {
       try {
         var saved = saveAudio_(yearFolder, dateStr, timeStr, audio);
         if (saved) {
-          var linkPara = body.appendParagraph(VOICE_LINK_LABEL);
+          var linkPara = body.appendParagraph(voiceLinkLabel_(saved.duration));
           linkPara.setLinkUrl(saved.url);
-          try {
-            linkPara.editAsText().setForegroundColor(TIMESTAMP_COLOR);
-          } catch (e2) { /* 색은 선택 사항 */ }
+          styleVoiceLink_(linkPara);
           mediaLinks.push({ type: 'audio', name: saved.name, url: saved.url, duration: saved.duration });
         }
       } catch (e3) {
@@ -616,20 +629,196 @@ function firstEmptyParagraph_(body) {
     for (var i = 0; i < paras.length; i++) {
       if (paras[i].getText().replace(/\s/g, '') === '') return paras[i];
     }
-    if (paras.length > 0) return paras[paras.length - 1];
   } catch (e) { /* 무시 */ }
   return null;
 }
 
-/** [HH:mm] 시간 문단을 눈에 띄게 꾸밉니다. */
-function styleTimestamp_(para) {
+
+/* ==========================================================================
+ * 다이어리 서식
+ * --------------------------------------------------------------------------
+ * · 종이 배경(#FFFDF9) + 넉넉한 여백
+ * · 맨 위: JOURNAL · {연도} 키커 → YYYY년 M월 D일 {요일} 제목 → 가로 구분선
+ * · 기록: HH:mm 시간 소제목(브라운 + 연한 베이지 하이라이트) → 본문(줄간격 1.5)
+ *        → 사진 → 음성 메모 링크(브라운)
+ * · 모든 꾸미기는 실패해도 저장을 막지 않습니다. (try/catch)
+ * ========================================================================== */
+
+/** 새 문서의 첫 단락이 이미 날짜 헤더인지 확인합니다. */
+function hasHeader_(body) {
   try {
+    var paras = body.getParagraphs();
+    if (!paras.length) return false;
+    return String(paras[0].getText()).indexOf('JOURNAL · ') === 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** 종이 느낌이 나도록 문서 전체 배경색과 여백을 정리합니다. */
+function applyPaperStyle_(body) {
+  var attrs = {};
+  attrs[DocumentApp.Attribute.BACKGROUND_COLOR] = PAPER_COLOR;
+  try {
+    body.setAttributes(attrs);
+  } catch (e) { /* 배경색은 선택 사항 */ }
+  try { body.setMarginTop(PAGE_MARGIN_TOP); } catch (e) { /* 무시 */ }
+  try { body.setMarginBottom(PAGE_MARGIN_BOTTOM); } catch (e) { /* 무시 */ }
+  try { body.setMarginLeft(PAGE_MARGIN_LEFT); } catch (e) { /* 무시 */ }
+  try { body.setMarginRight(PAGE_MARGIN_RIGHT); } catch (e) { /* 무시 */ }
+}
+
+/**
+ * 문서 맨 위에 다이어리 헤더를 넣습니다. (그날 문서를 처음 만들 때 한 번만)
+ * 새 문서의 기본 빈 단락을 키커 줄로 재사용해 위쪽 빈 줄이 생기지 않게 합니다.
+ */
+function writeHeader_(body, dateStr) {
+  applyPaperStyle_(body);
+
+  var kicker = firstEmptyParagraph_(body);
+  if (!kicker) kicker = body.appendParagraph('');
+  kicker.setText('JOURNAL · ' + String(dateStr).substring(0, 4));
+  styleKicker_(kicker);
+
+  styleTitle_(body.appendParagraph(titleForDate_(dateStr)));
+
+  body.appendHorizontalRule();
+}
+
+/** '2026-11-26' → '2026년 11월 26일 목요일' */
+function titleForDate_(dateStr) {
+  var s = String(dateStr || '');
+  var year = s.substring(0, 4);
+  var month = Number(s.substring(5, 7));
+  var day = Number(s.substring(8, 10));
+  if (!year || !month || !day) return s;
+  var weekday = weekdayKo_(s);
+  return year + '년 ' + month + '월 ' + day + '일' + (weekday ? ' ' + weekday + '요일' : '');
+}
+
+/** 헤더 키커 — 작은 갈색 대문자 느낌의 줄 */
+function styleKicker_(para) {
+  try {
+    para.setSpacingBefore(0);
+    para.setSpacingAfter(2);
     para.editAsText()
       .setBold(true)
-      .setForegroundColor(TIMESTAMP_COLOR);
-    para.setSpacingBefore(8);
-    para.setSpacingAfter(2);
+      .setFontSize(9)
+      .setForegroundColor(KICKER_COLOR);
   } catch (e) { /* 꾸미기는 선택 사항 */ }
+}
+
+/** 날짜 제목 — 진한 갈색 큰 글씨 */
+function styleTitle_(para) {
+  try {
+    para.setSpacingBefore(0);
+    para.setSpacingAfter(6);
+    para.editAsText()
+      .setBold(true)
+      .setFontSize(20)
+      .setForegroundColor(TITLE_COLOR);
+  } catch (e) { /* 꾸미기는 선택 사항 */ }
+}
+
+/** HH:mm 시간 소제목 — 브라운 글씨 + 연한 베이지 하이라이트 */
+function styleTimestamp_(para) {
+  try {
+    para.setSpacingBefore(10);
+    para.setSpacingAfter(4);
+    para.setLineSpacing(1.2);
+    para.editAsText()
+      .setBold(true)
+      .setFontSize(12)
+      .setForegroundColor(TIMESTAMP_COLOR)
+      .setBackgroundColor(TIMESTAMP_HIGHLIGHT);
+  } catch (e) { /* 꾸미기는 선택 사항 */ }
+}
+
+/** 본문 — 차분한 먹색, 11pt, 줄간격 1.5 */
+function styleBodyText_(para) {
+  try {
+    para.setSpacingBefore(0);
+    para.setSpacingAfter(10);
+    para.setLineSpacing(1.5);
+    para.editAsText()
+      .setFontSize(11)
+      .setForegroundColor(BODY_COLOR);
+  } catch (e) { /* 꾸미기는 선택 사항 */ }
+}
+
+/** 음성 메모 링크 — 브라운 강조, 조금 작고 기울인 글씨 */
+function styleVoiceLink_(para) {
+  try {
+    para.setSpacingBefore(2);
+    para.setSpacingAfter(10);
+    para.setLineSpacing(1.3);
+    para.editAsText()
+      .setFontSize(10)
+      .setItalic(true)
+      .setForegroundColor(VOICE_LINK_COLOR);
+  } catch (e) { /* 꾸미기는 선택 사항 */ }
+}
+
+/** 사진 단락의 앞뒤 여백을 정리합니다. */
+function stylePhotoParagraph_(picture) {
+  try {
+    var parent = picture ? picture.getParent() : null;
+    if (!parent) return;
+    if (parent.getType() !== DocumentApp.ElementType.PARAGRAPH) return;
+    var para = parent.asParagraph();
+    para.setSpacingBefore(4);
+    para.setSpacingAfter(12);
+  } catch (e) { /* 꾸미기는 선택 사항 */ }
+}
+
+/** 음성 메모 링크 문구 (재생시간이 있으면 '0:42' 형태로) */
+function voiceLinkLabel_(duration) {
+  var mmss = formatDuration_(duration);
+  if (!mmss) return VOICE_LINK_LABEL;
+  return '🎙️ 음성 메모 · ' + mmss + ' (파일 열기)';
+}
+
+/** 초 → 'm:ss' (0 이하면 빈 문자열) */
+function formatDuration_(seconds) {
+  var total = Math.round(Number(seconds));
+  if (!isFinite(total) || total <= 0) return '';
+  var minutes = Math.floor(total / 60);
+  var rest = total % 60;
+  return minutes + ':' + (rest < 10 ? '0' + rest : String(rest));
+}
+
+/**
+ * 단락이 시간 소제목인지 판별합니다.
+ * · 새 서식: '15:40' 한 줄 (브라운 글씨)
+ * · 예전 서식: '[15:40]' (같은 단락에 본문이 이어질 수도 있음)
+ *
+ * @return {{time: string, rest: string}|null}
+ */
+function timestampOf_(para, text) {
+  var line = String(text === undefined || text === null ? '' : text);
+
+  var plain = line.match(/^\s*(\d{1,2}:\d{2})\s*$/);
+  if (plain && isTimestampColor_(para)) {
+    return { time: plain[1], rest: '' };
+  }
+
+  var legacy = line.match(/^\s*\[(\d{1,2}:\d{2})\]\s*([\s\S]*)$/);
+  if (legacy) {
+    return { time: legacy[1], rest: String(legacy[2] || '').replace(/^\s+|\s+$/g, '') };
+  }
+  return null;
+}
+
+/** 시간 소제목 글자색인지 확인합니다. (본문에 우연히 '14:20'만 있는 줄과 구분) */
+function isTimestampColor_(para) {
+  var color = '';
+  try {
+    color = String(para.editAsText().getForegroundColor() || '').toLowerCase();
+  } catch (e) {
+    color = '';
+  }
+  if (!color) return true; // 색을 읽지 못하면 모양만으로 판단
+  return color === String(TIMESTAMP_COLOR).toLowerCase();
 }
 
 /**
@@ -648,6 +837,7 @@ function insertImage_(body, image) {
   var blob = Utilities.newBlob(Utilities.base64Decode(raw), mime, name);
   var picture = body.appendImage(blob);
   fitImageSize_(picture);
+  stylePhotoParagraph_(picture);
   return picture;
 }
 
