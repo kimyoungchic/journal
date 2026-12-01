@@ -1080,7 +1080,8 @@
       calendarOk: false,
       todos: [],
       syncedAt: '',
-      offline: false        // status 를 못 받아 왔을 때
+      offline: false,       // status 를 못 받아 왔을 때
+      known: false          // 서버가 플래너를 아는지 확인했는지
     },
     plannerChain: null,   // 할일 요청을 순서대로 보내기 위한 줄
     plannerPending: 0,    // 서버에 보내는 중인 할일 요청 수
@@ -2608,6 +2609,7 @@
 
     if (!supported) {
       state.planner.mode = 'local';
+      state.planner.known = true;
       state.planner.offline = !res;
       state.planner.dateStr = localTodayString();
       state.planner.schedule = [];
@@ -2624,6 +2626,7 @@
     }
 
     state.planner.offline = false;
+    state.planner.known = true;
     state.yday.unsupported = false;
     els.ydayToggle.removeAttribute('disabled');
     if (res.yesterday && res.yesterday.dateStr) state.yday.dateStr = res.yesterday.dateStr;
@@ -2693,7 +2696,7 @@
       list.appendChild(li);
     }
 
-    els.scheduleEmpty.hidden = items.length > 0;
+    els.scheduleEmpty.hidden = !state.planner.known || items.length > 0;
     els.scheduleEmpty.textContent = state.planner.mode === 'server'
       ? '오늘은 캘린더에 적힌 일정이 없어요.'
       : '새 Code.gs를 배포하면 구글 캘린더 일정이 여기에 보여요.';
@@ -2709,7 +2712,7 @@
       list.appendChild(buildTodoItem(todos[i], i));
     }
 
-    els.todoEmpty.hidden = todos.length > 0;
+    els.todoEmpty.hidden = !state.planner.known || todos.length > 0;
     els.todoEmpty.textContent = state.planner.mode === 'server'
       ? '아직 할일이 없어요. 아래에 하나 적어 보세요.'
       : '아직 할일이 없어요. 아래에 적으면 이 기기에 저장돼요.';
@@ -2759,6 +2762,10 @@
 
   function renderPlannerNotes() {
     if (!els.plannerNote) return;
+    if (!state.planner.known) {          // 서버 응답 전에는 아무 말도 하지 않습니다
+      els.plannerNote.hidden = true;
+      return;
+    }
     var note = '';
     var warn = false;
 
