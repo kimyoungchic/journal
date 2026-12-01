@@ -3,7 +3,7 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f6f1e7">
 <meta name="theme-color" content="#1b1714" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
@@ -537,6 +537,213 @@
     .memo::placeholder { opacity: .6; }
     .pen.is-on { box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
   }
+
+  /* ==================== 플래너 · 탭 · 2단 (스케줄/할일 ↔ 저널) ==================== */
+  :root { --kb-gap: 0px; }
+
+  .tabs { display: flex; gap: 6px; margin: 0 0 14px; }
+  .tab {
+    flex: 1;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 11px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--sub);
+    font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .02em;
+    cursor: pointer;
+  }
+  .tab:active { transform: scale(.985); }
+  .tab.is-on { background: linear-gradient(180deg, var(--accent), var(--accent-2)); border-color: var(--accent); color: #fdf8f0; }
+  .tab-sub { font-size: 10.5px; font-weight: 600; opacity: .85; }
+  .tab-count {
+    min-width: 17px; padding: 0 5px;
+    border-radius: 999px;
+    background: var(--paper-dark); color: var(--accent);
+    font-size: 10.5px; font-variant-numeric: tabular-nums;
+  }
+  .tab.is-on .tab-count { background: rgba(255, 255, 255, .26); color: #fdf8f0; }
+  .tab-count:empty { display: none; }
+
+  .panes { display: block; }
+  .pane { display: none; }
+  .pane.is-on { display: block; }
+
+  .eyebrow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 2px 10px; }
+  .eyebrow-title { font-size: 13.5px; font-weight: 700; letter-spacing: .04em; color: var(--ink); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 13px 13px 12px;
+  }
+  .card + .card { margin-top: 13px; }
+  .card-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 9px; }
+  .card-head h2 { margin: 0 auto 0 0; font-size: 13.5px; font-weight: 700; letter-spacing: .04em; }
+  .card-note { flex: none; font-size: 10.5px; color: var(--sub); letter-spacing: .01em; }
+  .card-refresh {
+    flex: none;
+    width: 26px; height: 26px;
+    margin-left: 2px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--accent);
+    font: inherit; font-size: 13px; line-height: 1;
+    cursor: pointer;
+  }
+  .card-refresh:active { transform: scale(.94); }
+
+  .sched-list, .todo-list { list-style: none; margin: 0; padding: 0; }
+  .sched-item {
+    display: flex; align-items: baseline; gap: 9px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+  }
+  .sched-item + .sched-item { margin-top: 6px; }
+  .sched-time {
+    flex: none;
+    font-size: 12.5px; font-weight: 700;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+  }
+  .sched-body { min-width: 0; }
+  .sched-title { display: block; font-size: 13px; line-height: 1.45; word-break: break-word; }
+  .sched-loc { display: block; margin-top: 1px; font-size: 11px; color: var(--sub); }
+
+  .todo-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+  }
+  .todo-item + .todo-item { margin-top: 6px; }
+  .todo-item.is-done { background: transparent; opacity: .9; }
+  .prio {
+    flex: none;
+    width: 19px; height: 19px;
+    border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10.5px; font-weight: 800;
+    color: #fdf8f0;
+    background: var(--accent);
+  }
+  .prio.prio-b { background: #a2683f; }
+  .prio.prio-c { background: #b08a63; }
+  .todo-check {
+    flex: none;
+    width: 21px; height: 21px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1.5px solid var(--line);
+    background: var(--card);
+    color: transparent;
+    font: inherit; font-size: 12px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .todo-check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fdf8f0; }
+  .todo-text { flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; word-break: break-word; }
+  .todo-item.is-done .todo-text { text-decoration: line-through; color: var(--sub); }
+  .todo-done { flex: none; font-size: 10.5px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .todo-del {
+    flex: none;
+    width: 24px; height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sub);
+    font: inherit; font-size: 15px; line-height: 1;
+    cursor: pointer;
+  }
+  .todo-del:active { background: var(--paper-dark); }
+
+  .todo-add { display: flex; gap: 6px; margin-top: 10px; }
+  .prio-select {
+    flex: none; width: 54px;
+    padding: 9px 6px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font: inherit; font-size: 12.5px; font-weight: 700;
+  }
+  .todo-input {
+    flex: 1; min-width: 0;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit; font-size: 13px;
+  }
+  .todo-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .todo-add-btn {
+    flex: none;
+    padding: 9px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fdf8f0;
+    font: inherit; font-size: 12.5px; font-weight: 700;
+    cursor: pointer;
+  }
+  .todo-add-btn:active { transform: scale(.97); }
+
+  .empty-note { margin: 4px 2px 0; font-size: 12px; line-height: 1.55; color: var(--sub); }
+  .sync-note { margin: 9px 2px 0; font-size: 11px; line-height: 1.6; color: var(--sub); }
+  .sync-note.warn { color: var(--danger); }
+
+  /* 보내기 바 — 모바일에서 키보드가 올라와도 가리지 않게 sticky + --kb-gap */
+  .send-bar {
+    position: sticky;
+    bottom: calc(6px + var(--kb-gap));
+    z-index: 22;
+    padding: 8px 0 2px;
+    background: linear-gradient(to bottom, rgba(246, 241, 231, 0), var(--bg) 55%);
+  }
+  @media (prefers-color-scheme: dark) {
+    .send-bar { background: linear-gradient(to bottom, rgba(27, 23, 20, 0), var(--bg) 55%); }
+  }
+  body.kb-open .memo { max-height: 30vh; min-height: 104px; }
+  body.kb-open .hint, body.kb-open .foot { display: none; }
+
+  /* 어제 기록 펼쳐보기 */
+  .yday { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .yday-toggle {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px dashed var(--line);
+    background: var(--paper-dark);
+    color: var(--accent);
+    font: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: .01em;
+    cursor: pointer;
+  }
+  .yday-toggle:active { transform: scale(.99); }
+  .yday-toggle[disabled] { color: var(--sub); cursor: default; opacity: .8; }
+  .yday-body { margin-top: 10px; }
+
+  @media (min-width: 900px) {
+    .app { max-width: 1160px; padding-left: 26px; padding-right: 26px; }
+    .tabs { display: none; }
+    .panes {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+      gap: 26px;
+      align-items: start;
+    }
+    .pane { display: block; }
+    .send-bar { position: static; background: none; padding: 16px 0 0; }
+    .memo { min-height: 168px; max-height: 46vh; }
+  }
 </style>
 </head>
 <body>
@@ -554,6 +761,49 @@
     </div>
   </header>
   <div class="rule-double" aria-hidden="true"></div>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="보기 전환">
+    <button type="button" class="tab is-on" id="tabPlanner" role="tab" aria-selected="true" aria-controls="panePlanner">플래너<span class="tab-sub">일정·할일</span></button>
+    <button type="button" class="tab" id="tabJournal" role="tab" aria-selected="false" aria-controls="paneJournal">저널<span class="tab-count" id="tabJournalCount"></span></button>
+  </nav>
+
+  <div class="panes">
+    <section class="pane is-on" id="panePlanner" role="tabpanel" aria-labelledby="tabPlanner">
+      <div class="card">
+        <div class="card-head">
+          <h2>스케줄</h2>
+          <span class="card-note" id="scheduleNote">일정 있는 시간만</span>
+        </div>
+        <ul class="sched-list" id="scheduleList"></ul>
+        <p class="empty-note" id="scheduleEmpty">오늘은 캘린더 일정이 없어요.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>할일</h2>
+          <span class="card-note" id="todoNote">체크하면 문서에 반영</span>
+          <button type="button" class="card-refresh" id="plannerRefresh" title="구글 문서와 다시 맞추기" aria-label="플래너 동기화">↻</button>
+        </div>
+        <ul class="todo-list" id="todoList"></ul>
+        <p class="empty-note" id="todoEmpty">아직 할일이 없어요. 아래에 하나 적어 보세요.</p>
+        <form class="todo-add" id="todoForm">
+          <select class="prio-select" id="todoPriority" aria-label="우선순위">
+            <option value="A">A</option>
+            <option value="B" selected>B</option>
+            <option value="C">C</option>
+          </select>
+          <input class="todo-input" id="todoInput" type="text" maxlength="120" placeholder="+ 새 할일 추가" autocomplete="off" enterkeyhint="done">
+          <button type="submit" class="todo-add-btn" id="todoAddBtn">추가</button>
+        </form>
+        <p class="sync-note" id="plannerNote" hidden></p>
+      </div>
+    </section>
+
+    <section class="pane" id="paneJournal" role="tabpanel" aria-labelledby="tabJournal">
+      <div class="eyebrow">
+        <span class="eyebrow-title">저널</span>
+        <span class="card-note">오늘 문서에 쌓여요</span>
+      </div>
 
   <section class="compose">
     <div class="sheet">
@@ -655,16 +905,27 @@
     </div>
   </section>
 
-  <button type="button" class="send" id="sendBtn">수첩에 남기기</button>
+  <div class="send-bar" id="sendBar">
+    <button type="button" class="send" id="sendBtn">수첩에 남기기</button>
+  </div>
   <p class="hint"><b>저널 / 연도 / 오늘 날짜</b> 문서에 시간과 함께 쌓여요</p>
 
   <section class="list-card" id="entriesCard" hidden>
     <div class="list-head">
-      <h2>오늘 적은 기록</h2>
+      <h2>오늘 남긴 기록</h2>
       <span class="count" id="entryCount"></span>
     </div>
     <ul class="entries" id="entries"></ul>
   </section>
+
+  <section class="yday" id="ydayCard">
+    <button type="button" class="yday-toggle" id="ydayToggle">어제 기록 펼쳐보기</button>
+    <div class="yday-body" id="ydayBody" hidden>
+      <ul class="entries" id="ydayEntries"></ul>
+    </div>
+  </section>
+    </section>
+  </div>
 
   <p class="foot" id="foot" title="Chrome ⋮ → 홈 화면에 추가">홈 화면에 추가하면 앱처럼 써요</p>
 </div>
@@ -711,6 +972,7 @@
   var PEN_THICK = 4.2;
 
   var SCRIPT_URL_KEY = 'journal.scriptUrl.v1';  // Apps Script 웹앱 주소는 이 브라우저에만 저장
+  var PLANNER_KEY = 'journal.planner.v1';       // 오늘 할일 사본(서버가 없을 때도 이 기기에서 보이게)
   var MAX_RECORD_SECONDS = 600;   // 원터치 녹음 최대 10분
   var REQUEST_TIMEOUT = 60000;    // 저장 요청 제한 시간(ms)
 
@@ -778,7 +1040,30 @@
     settingsNote: $('settingsNote'),
     settingsClose: $('settingsClose'),
     settingsTest: $('settingsTest'),
-    settingsSave: $('settingsSave')
+    settingsSave: $('settingsSave'),
+    tabs: $('tabs'),
+    tabPlanner: $('tabPlanner'),
+    tabJournal: $('tabJournal'),
+    tabJournalCount: $('tabJournalCount'),
+    panePlanner: $('panePlanner'),
+    paneJournal: $('paneJournal'),
+    scheduleList: $('scheduleList'),
+    scheduleEmpty: $('scheduleEmpty'),
+    scheduleNote: $('scheduleNote'),
+    todoList: $('todoList'),
+    todoEmpty: $('todoEmpty'),
+    todoNote: $('todoNote'),
+    plannerNote: $('plannerNote'),
+    plannerRefresh: $('plannerRefresh'),
+    todoForm: $('todoForm'),
+    todoInput: $('todoInput'),
+    todoPriority: $('todoPriority'),
+    todoAddBtn: $('todoAddBtn'),
+    ydayCard: $('ydayCard'),
+    ydayToggle: $('ydayToggle'),
+    ydayBody: $('ydayBody'),
+    ydayEntries: $('ydayEntries'),
+    sendBar: $('sendBar')
   };
 
   var state = {
@@ -787,6 +1072,20 @@
     busy: false,
     dirty: false,
     docUrl: '',
+    planner: {            // 스케줄 · 할일
+      mode: 'local',      // 'server' = 새 Code.gs 와 연결됨 / 'local' = 이 기기에만
+      dateStr: '',
+      schedule: [],
+      scheduleSource: '',
+      calendarOk: false,
+      todos: [],
+      syncedAt: '',
+      offline: false        // status 를 못 받아 왔을 때
+    },
+    plannerChain: null,   // 할일 요청을 순서대로 보내기 위한 줄
+    plannerPending: 0,    // 서버에 보내는 중인 할일 요청 수
+    tab: 'planner',
+    yday: { loaded: false, open: false, dateStr: '', entries: [], unsupported: false },
     draw: {           // 그리기 패드
       open: false,
       color: '#2b2118',
@@ -990,14 +1289,9 @@
     els.charCount.style.color = len > 1800 ? 'var(--danger)' : '';
   }
 
-  function addEntryToList(entry) {
-    if (!entry) return;
-    els.entriesCard.hidden = false;
-
-    var empty = els.entries.querySelector('.empty');
-    if (empty) empty.parentNode.removeChild(empty);
-
+  function buildEntryLi(entry) {
     var li = document.createElement('li');
+    if (!entry) return li;
 
     var head = document.createElement('div');
     head.className = 'e-head';
@@ -1028,13 +1322,20 @@
       li.appendChild(p);
     }
 
-    els.entries.insertBefore(li, els.entries.firstChild);
+    return li;
+  }
+
+  function addEntryToList(entry) {
+    if (!entry) return;
+    els.entriesCard.hidden = false;
+    els.entries.insertBefore(buildEntryLi(entry), els.entries.firstChild);
     updateEntryCount();
   }
 
   function updateEntryCount() {
     var n = els.entries.children.length;
     els.entryCount.textContent = n > 0 ? n + '개' : '';
+    if (els.tabJournalCount) els.tabJournalCount.textContent = n > 0 ? String(n) : '';
     if (n === 0) {
       els.entriesCard.hidden = true;
     }
@@ -2131,6 +2432,7 @@
 
     if (!hasServer()) {
       els.serverNote.textContent = '저장할 곳을 연결해 주세요';
+      handleStatusPlanner(null);
       return;
     }
 
@@ -2138,6 +2440,7 @@
       if (!res || !res.ok) {
         els.serverNote.textContent = '';
         if (res && res.error) toast(res.error);
+        handleStatusPlanner(null);
         return;
       }
       els.dateLabel.textContent = formatKoreanDate(res.dateStr);
@@ -2148,8 +2451,10 @@
       showDocLink(res.docUrl);
       renderEntryList(res.entries || []);
       els.entryCount.textContent = res.entryCount > 0 ? res.entryCount + '개' : '';
+      handleStatusPlanner(res);
     }).catch(function (err) {
       els.serverNote.textContent = '';
+      handleStatusPlanner(null);
       if (errText(err) === 'NO_URL') {
         openSettings('');
         return;
@@ -2205,6 +2510,7 @@
     els.recDelete.addEventListener('click', deleteAudio);
     els.sendBtn.addEventListener('click', onSubmit);
 
+    bindPlanner();
     bindDraw();
 
     window.addEventListener('beforeunload', function (ev) {
@@ -2224,6 +2530,499 @@
     } catch (e) { /* 무시 */ }
   }
 
+  /* ==================== 플래너 (스케줄 · 할일) ==================== */
+
+  var PRIO_ORDER = ['A', 'B', 'C'];
+
+  function clockHHmm() {
+    var d = new Date();
+    return two(d.getHours()) + ':' + two(d.getMinutes());
+  }
+
+  function yesterdayString() {
+    var d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  }
+
+  function shortDate(dateStr) {
+    var m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    return Number(m[2]) + '/' + Number(m[3]);
+  }
+
+  function normalizePrio(value) {
+    var p = String(value === undefined || value === null ? '' : value).replace(/\s+/g, '').toUpperCase();
+    return PRIO_ORDER.indexOf(p) >= 0 ? p : 'B';
+  }
+
+  function cloneTodos(list) {
+    return (list || []).map(function (t) {
+      return { priority: t.priority || 'B', text: String(t.text || ''), done: !!t.done, doneAt: t.doneAt || '' };
+    });
+  }
+
+  /* 이 기기에 둔 오늘 할일 사본 — 새 Code.gs 를 아직 배포하지 않아도 적을 수 있게 */
+  function loadPlannerLocal() {
+    try {
+      var raw = storageGet(PLANNER_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (!data || !data.todos || data.dateStr !== localTodayString()) return null;
+      return data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function savePlannerLocal() {
+    try {
+      storageSet(PLANNER_KEY, JSON.stringify({
+        dateStr: state.planner.dateStr || localTodayString(),
+        todos: cloneTodos(state.planner.todos)
+      }));
+    } catch (e) { /* 저장 실패는 무시 */ }
+  }
+
+  /* 서버(구글 문서) 응답을 화면 상태로 */
+  function applyPlanner(data, mode) {
+    if (!data) return;
+    state.planner.dateStr = data.dateStr || state.planner.dateStr || localTodayString();
+    state.planner.todos = (data.todos || []).map(function (t) {
+      return { priority: normalizePrio(t.priority), text: String(t.text || ''), done: !!t.done, doneAt: t.doneAt || '' };
+    });
+    state.planner.schedule = (data.schedule || []).map(function (ev) {
+      return { time: ev.time || '종일', title: ev.title || '', location: ev.location || '' };
+    });
+    state.planner.scheduleSource = data.scheduleSource || '';
+    state.planner.calendarOk = !!data.calendarOk;
+    state.planner.syncedAt = data.updatedAt || data.serverTime || '';
+    if (mode) state.planner.mode = mode;
+    if (data.docUrl) showDocLink(data.docUrl);
+    renderPlanner();
+  }
+
+  /* 처음 열 때 — 새 Code.gs(플래너 지원) 인지 확인하고, 아니면 이 기기 모드로 */
+  function handleStatusPlanner(res) {
+    var supported = !!(res && res.planner && res.capabilities && res.capabilities.planner);
+
+    if (!supported) {
+      state.planner.mode = 'local';
+      state.planner.offline = !res;
+      state.planner.dateStr = localTodayString();
+      state.planner.schedule = [];
+      state.planner.scheduleSource = '';
+      state.planner.syncedAt = '';
+      state.planner.calendarOk = false;
+      var local = loadPlannerLocal();
+      state.planner.todos = local ? cloneTodos(local.todos) : [];
+      state.yday.unsupported = !(res && res.capabilities && res.capabilities.day);
+      if (state.yday.unsupported) els.ydayToggle.setAttribute('disabled', 'disabled');
+      else els.ydayToggle.removeAttribute('disabled');
+      renderPlanner();
+      return;
+    }
+
+    state.planner.offline = false;
+    state.yday.unsupported = false;
+    els.ydayToggle.removeAttribute('disabled');
+    if (res.yesterday && res.yesterday.dateStr) state.yday.dateStr = res.yesterday.dateStr;
+    els.ydayToggle.textContent = ydayLabel(false);
+
+    applyPlanner(res.planner, 'server');
+
+    // 새 Code.gs 배포 전에 이 기기에만 적어 둔 할일이 있으면 문서로 옮깁니다.
+    var local = loadPlannerLocal();
+    if (local && local.todos && local.todos.length && (state.planner.todos || []).length === 0) {
+      importLocalTodos(local.todos);
+    } else {
+      savePlannerLocal();
+    }
+  }
+
+  function importLocalTodos(todos) {
+    var items = (todos || []).map(function (t) {
+      return { text: t.text, priority: normalizePrio(t.priority), done: !!t.done, doneAt: t.doneAt || '' };
+    });
+    if (!items.length) return;
+    apiPost('todoAdd', { items: items }).then(function (res) {
+      if (res && res.ok && res.planner) {
+        applyPlanner(res.planner, 'server');
+        savePlannerLocal();
+        toast('이 기기에 있던 할일 ' + items.length + '개를 문서로 옮겼어요.');
+      }
+    }).catch(function () { /* 다음에 다시 시도 */ });
+  }
+
+  function renderPlanner() {
+    renderSchedule();
+    renderTodos();
+    renderPlannerNotes();
+  }
+
+  function renderSchedule() {
+    var list = els.scheduleList;
+    if (!list) return;
+    list.innerHTML = '';
+
+    var items = state.planner.schedule || [];
+    var i;
+    for (i = 0; i < items.length; i++) {
+      var ev = items[i];
+      var li = document.createElement('li');
+      li.className = 'sched-item';
+
+      var time = document.createElement('span');
+      time.className = 'sched-time';
+      time.textContent = ev.time || '종일';
+      li.appendChild(time);
+
+      var body = document.createElement('span');
+      body.className = 'sched-body';
+      var title = document.createElement('span');
+      title.className = 'sched-title';
+      title.textContent = ev.title || '(제목 없음)';
+      body.appendChild(title);
+      if (ev.location) {
+        var loc = document.createElement('span');
+        loc.className = 'sched-loc';
+        loc.textContent = ev.location;
+        body.appendChild(loc);
+      }
+      li.appendChild(body);
+      list.appendChild(li);
+    }
+
+    els.scheduleEmpty.hidden = items.length > 0;
+    els.scheduleEmpty.textContent = state.planner.mode === 'server'
+      ? '오늘은 캘린더에 적힌 일정이 없어요.'
+      : '새 Code.gs를 배포하면 구글 캘린더 일정이 여기에 보여요.';
+  }
+
+  function renderTodos() {
+    var list = els.todoList;
+    if (!list) return;
+    list.innerHTML = '';
+
+    var todos = state.planner.todos || [];
+    for (var i = 0; i < todos.length; i++) {
+      list.appendChild(buildTodoItem(todos[i], i));
+    }
+
+    els.todoEmpty.hidden = todos.length > 0;
+    els.todoEmpty.textContent = state.planner.mode === 'server'
+      ? '아직 할일이 없어요. 아래에 하나 적어 보세요.'
+      : '아직 할일이 없어요. 아래에 적으면 이 기기에 저장돼요.';
+  }
+
+  function buildTodoItem(todo, index) {
+    var li = document.createElement('li');
+    li.className = 'todo-item' + (todo.done ? ' is-done' : '');
+
+    var prio = document.createElement('span');
+    prio.className = 'prio prio-' + normalizePrio(todo.priority).toLowerCase();
+    prio.textContent = normalizePrio(todo.priority);
+    li.appendChild(prio);
+
+    var check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'todo-check';
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', todo.done ? 'true' : 'false');
+    check.setAttribute('aria-label', (todo.done ? '완료 취소: ' : '완료: ') + todo.text);
+    check.textContent = todo.done ? '✓' : '';
+    check.addEventListener('click', function () { toggleTodo(index); });
+    li.appendChild(check);
+
+    var text = document.createElement('span');
+    text.className = 'todo-text';
+    text.textContent = todo.text;
+    li.appendChild(text);
+
+    if (todo.done) {
+      var when = document.createElement('span');
+      when.className = 'todo-done';
+      when.textContent = todo.doneAt ? todo.doneAt + ' 완료' : '완료';
+      li.appendChild(when);
+    }
+
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'todo-del';
+    del.setAttribute('aria-label', '할일 지우기: ' + todo.text);
+    del.textContent = '×';
+    del.addEventListener('click', function () { removeTodo(index); });
+    li.appendChild(del);
+
+    return li;
+  }
+
+  function renderPlannerNotes() {
+    if (!els.plannerNote) return;
+    var note = '';
+    var warn = false;
+
+    if (state.planner.mode === 'server') {
+      if (state.planner.calendarOk) {
+        note = state.planner.syncedAt
+          ? '구글 문서와 이어져 있어요 · ' + state.planner.syncedAt + ' 기준'
+          : '구글 문서와 이어져 있어요.';
+      } else {
+        note = '캘린더를 읽지 못해 문서에 적힌 일정을 보여 줘요.';
+        warn = true;
+      }
+    } else if (state.planner.offline) {
+      note = '서버에 연결하지 못했어요. 할일은 이 기기에 저장되고, 다시 열면 구글 문서와 맞춰요.';
+      warn = true;
+    } else {
+      note = '새 Code.gs를 배포하면 구글 문서·캘린더와 이어져요. 지금 적는 할일은 이 기기에만 저장됩니다.';
+    }
+
+    els.plannerNote.textContent = note;
+    els.plannerNote.hidden = !note;
+    els.plannerNote.classList.toggle('warn', warn);
+  }
+
+  /* ---------- 할일 바꾸기 (화면 먼저, 서버는 뒤따라) ---------- */
+
+  function mutatePlanner(action, payload, optimistic) {
+    var before = cloneTodos(state.planner.todos);
+
+    if (optimistic) {
+      optimistic(state.planner.todos);
+      renderPlanner();
+      savePlannerLocal();
+    }
+
+    if (state.planner.mode !== 'server') {
+      return;   // 이 기기 모드 — 화면에만 남깁니다
+    }
+
+    state.plannerPending += 1;
+    state.plannerChain = (state.plannerChain || Promise.resolve()).then(function () {
+      return apiPost(action, payload).then(function (res) {
+        if (res && res.ok && res.planner) {
+          applyPlanner(res.planner, 'server');
+          savePlannerLocal();
+          return;
+        }
+        throw new Error((res && res.error) || '반영하지 못했어요.');
+      });
+    }).catch(function (err) {
+      state.planner.todos = before;
+      renderPlanner();
+      savePlannerLocal();
+      toast('할일을 문서에 반영하지 못했어요: ' + errText(err));
+    }).then(function () {
+      state.plannerPending -= 1;
+    });
+  }
+
+  function submitTodo(ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+
+    var text = String(els.todoInput.value || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    if (!text) {
+      try { els.todoInput.focus(); } catch (e) { /* 무시 */ }
+      return;
+    }
+    if (text.length > 120) text = text.substring(0, 120);
+
+    var priority = normalizePrio(els.todoPriority.value);
+    els.todoInput.value = '';
+
+    mutatePlanner('todoAdd', { text: text, priority: priority }, function (list) {
+      list.push({ priority: priority, text: text, done: false, doneAt: '' });
+    });
+  }
+
+  function toggleTodo(index) {
+    var todo = (state.planner.todos || [])[index];
+    if (!todo) return;
+
+    var want = !todo.done;
+    var doneAt = want ? clockHHmm() : '';
+
+    mutatePlanner('todoToggle', {
+      text: todo.text,
+      priority: todo.priority,
+      index: index,
+      done: want
+    }, function (list) {
+      if (!list[index]) return;
+      list[index].done = want;
+      list[index].doneAt = doneAt;
+    });
+  }
+
+  function removeTodo(index) {
+    var todo = (state.planner.todos || [])[index];
+    if (!todo) return;
+    mutatePlanner('todoDelete', { text: todo.text, priority: todo.priority, index: index }, function (list) {
+      list.splice(index, 1);
+    });
+  }
+
+  function refreshPlanner(silent) {
+    if (state.plannerPending > 0) return;   // 방금 누른 체크 결과를 덮어쓰지 않도록
+    if (state.planner.mode !== 'server') {
+      if (!silent) toast('새 Code.gs를 배포하면 구글 문서와 맞출 수 있어요.');
+      return;
+    }
+    apiPost('planner').then(function (res) {
+      if (res && res.ok && res.planner) {
+        applyPlanner(res.planner, 'server');
+        savePlannerLocal();
+        if (!silent) {
+          toast(state.planner.syncedAt
+            ? '구글 문서와 맞췄어요 · ' + state.planner.syncedAt
+            : '구글 문서와 맞췄어요.');
+        }
+        return;
+      }
+      if (!silent) toast((res && res.error) || '플래너를 맞추지 못했어요.');
+    }).catch(function (err) {
+      if (!silent) toast('플래너를 불러오지 못했어요: ' + errText(err));
+    });
+  }
+
+  /* ---------- 탭 / 키보드 ---------- */
+
+  function setTab(name) {
+    var plannerOn = name !== 'journal';
+    state.tab = plannerOn ? 'planner' : 'journal';
+
+    if (els.panePlanner) els.panePlanner.classList.toggle('is-on', plannerOn);
+    if (els.paneJournal) els.paneJournal.classList.toggle('is-on', !plannerOn);
+
+    if (els.tabPlanner) {
+      els.tabPlanner.classList.toggle('is-on', plannerOn);
+      els.tabPlanner.setAttribute('aria-selected', plannerOn ? 'true' : 'false');
+    }
+    if (els.tabJournal) {
+      els.tabJournal.classList.toggle('is-on', !plannerOn);
+      els.tabJournal.setAttribute('aria-selected', plannerOn ? 'false' : 'true');
+    }
+    try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
+
+    if (plannerOn && state.planner.mode === 'server') refreshPlanner(true);
+  }
+
+  /*
+   * 모바일에서 키보드가 올라오면 화면(visual viewport)이 줄어듭니다.
+   * 그만큼 보내기 바를 위로 올려, 전송 버튼이 키보드에 가리지 않게 합니다.
+   * (viewport meta 의 interactive-widget=resizes-content 와 함께 동작)
+   */
+  function setupKeyboardInsets() {
+    var vv = null;
+    try { vv = window.visualViewport || null; } catch (e) { vv = null; }
+    if (!vv || typeof vv.addEventListener !== 'function') return;
+
+    var apply = function () {
+      var gap = 0;
+      try {
+        gap = Math.round((window.innerHeight || 0) - (vv.offsetTop || 0) - (vv.height || 0));
+      } catch (e) { gap = 0; }
+      if (!isFinite(gap) || gap < 60) gap = 0;
+
+      try { document.documentElement.style.setProperty('--kb-gap', gap + 'px'); } catch (e2) { /* 무시 */ }
+      try { document.body.classList.toggle('kb-open', gap > 0); } catch (e3) { /* 무시 */ }
+    };
+
+    vv.addEventListener('resize', apply);
+    vv.addEventListener('scroll', apply);
+    apply();
+  }
+
+  /* ---------- 어제 기록 ---------- */
+
+  function ydayLabel(open) {
+    var d = shortDate(state.yday.dateStr || yesterdayString());
+    var head = '어제' + (d ? '(' + d + ')' : '');
+    if (open) return head + ' 기록 접기';
+    if (!state.yday.loaded) return head + ' 기록 펼쳐보기';
+    var n = (state.yday.entries || []).length;
+    return head + ' 기록 ' + (n ? n + '개 ' : '') + '펼쳐보기';
+  }
+
+  function toggleYesterday() {
+    if (state.yday.unsupported) {
+      toast('어제 기록은 새 Code.gs를 배포하면 볼 수 있어요.');
+      return;
+    }
+
+    if (state.yday.open) {
+      state.yday.open = false;
+      els.ydayBody.hidden = true;
+      els.ydayToggle.textContent = ydayLabel(false);
+      return;
+    }
+
+    if (state.yday.loaded) {
+      state.yday.open = true;
+      els.ydayBody.hidden = false;
+      els.ydayToggle.textContent = ydayLabel(true);
+      return;
+    }
+
+    els.ydayToggle.textContent = '어제 기록 불러오는 중…';
+    apiPost('day', { date: state.yday.dateStr || yesterdayString() }).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || '어제 기록을 불러오지 못했어요.');
+      state.yday.dateStr = res.dateStr || state.yday.dateStr || yesterdayString();
+      state.yday.entries = res.entries || [];
+      state.yday.loaded = true;
+      state.yday.open = true;
+      renderYesterday();
+      els.ydayBody.hidden = false;
+      els.ydayToggle.textContent = ydayLabel(true);
+    }).catch(function (err) {
+      els.ydayToggle.textContent = ydayLabel(false);
+      toast('어제 기록을 불러오지 못했어요: ' + errText(err));
+    });
+  }
+
+  function renderYesterday() {
+    var ul = els.ydayEntries;
+    if (!ul) return;
+    ul.innerHTML = '';
+
+    var list = state.yday.entries || [];
+    if (!list.length) {
+      var li = document.createElement('li');
+      var p = document.createElement('p');
+      p.className = 'empty';
+      p.textContent = '어제는 남긴 기록이 없어요.';
+      li.appendChild(p);
+      ul.appendChild(li);
+      return;
+    }
+    for (var i = 0; i < list.length; i++) {
+      ul.appendChild(buildEntryLi(list[i]));
+    }
+  }
+
+  /* ---------- 연결 ---------- */
+
+  function bindPlanner() {
+    if (els.todoForm) els.todoForm.addEventListener('submit', submitTodo);
+    if (els.tabPlanner) els.tabPlanner.addEventListener('click', function () { setTab('planner'); });
+    if (els.tabJournal) els.tabJournal.addEventListener('click', function () { setTab('journal'); });
+    if (els.plannerRefresh) els.plannerRefresh.addEventListener('click', function () { refreshPlanner(false); });
+    if (els.ydayToggle) els.ydayToggle.addEventListener('click', toggleYesterday);
+
+    setupKeyboardInsets();
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') return;
+      if (state.planner.mode === 'server') refreshPlanner(true);
+    });
+
+    // PC 에서 문서를 고치고 앱으로 돌아오면 다시 맞춥니다.
+    window.addEventListener('focus', function () {
+      if (state.planner.mode === 'server') refreshPlanner(true);
+    });
+  }
+
   /* ==================== 시작 ==================== */
 
   function init() {
@@ -2231,6 +3030,8 @@
     renderThumbs();
     renderVoice();
     updateDrawButtons();
+    setTab('planner');
+    renderPlanner();
     bind();
     loadStatus();
 
