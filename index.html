@@ -1078,6 +1078,7 @@
       schedule: [],
       scheduleSource: '',
       calendarOk: false,
+      calendarError: '',   // 캘린더를 읽지 못한 사유 (서버가 알려 준 문장)
       todos: [],
       syncedAt: '',
       offline: false,       // status 를 못 받아 왔을 때
@@ -2597,6 +2598,7 @@
     });
     state.planner.scheduleSource = data.scheduleSource || '';
     state.planner.calendarOk = !!data.calendarOk;
+    state.planner.calendarError = String(data.calendarError || '');
     state.planner.syncedAt = data.updatedAt || data.serverTime || '';
     if (mode) state.planner.mode = mode;
     if (data.docUrl) showDocLink(data.docUrl);
@@ -2616,6 +2618,7 @@
       state.planner.scheduleSource = '';
       state.planner.syncedAt = '';
       state.planner.calendarOk = false;
+      state.planner.calendarError = '';
       var local = loadPlannerLocal();
       state.planner.todos = local ? cloneTodos(local.todos) : [];
       state.yday.unsupported = !(res && res.capabilities && res.capabilities.day);
@@ -2775,7 +2778,9 @@
           ? '구글 문서와 이어져 있어요 · ' + state.planner.syncedAt + ' 기준'
           : '구글 문서와 이어져 있어요.';
       } else {
+        // 왜 못 읽었는지 화면에서 바로 보이게 사유를 함께 적습니다.
         note = '캘린더를 읽지 못해 문서에 적힌 일정을 보여 줘요.';
+        if (state.planner.calendarError) note += ' (사유: ' + state.planner.calendarError + ')';
         warn = true;
       }
     } else if (state.planner.offline) {

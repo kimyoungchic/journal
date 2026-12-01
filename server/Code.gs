@@ -1,10 +1,10 @@
 /**
- * 저널·플래너 (Daily Journal & Planner) — Google Drive 저널 웹앱
+ * 저널·플래너 (Daily Journal & Planner) — Google Apps Script 저장 서버
  * ==========================================================================
  * 저장 구조 (내 드라이브)
  *   저널/
  *     └ {YYYY}/
- *         ├ {YYYY-MM-DD}          ← 하루 1개의 Google 문서 (그날 첫 기록 때 자동 생성)
+ *         ├ {YYYY-MM-DD}                 ← 하루 1개의 Google 문서 (그날 첫 기록 때 자동 생성)
  *         └ media/
  *             └ {YYYY-MM-DD}_{HHmmss}.webm   ← 음성 메모 파일
  *
@@ -12,21 +12,29 @@
  * · 앱에서 저장할 때마다 오늘 문서의 "맨 끝"에 HH:mm 시간과 함께 기록이 덧붙습니다.
  * · 그날 문서를 처음 만들 때 다이어리 서식을 입힙니다.
  *     종이 배경(#FFFDF9) · 넉넉한 여백 · 상단 날짜 헤더 · 시간 소제목 · 은은한 구분선
- *
  * · 문서 맨 위 "오늘의 스케줄 & 할일" 섹션은 앱과 제자리에서 같이 갱신됩니다.
  *     스케줄 ← 구글 캘린더(오늘) 에서 읽어 채우고, 그 줄이 곧 백업이 됩니다.
  *     할일   ← 앱에서 추가·체크하면 `[ ] A 할일` / `[v] A 할일 (09:25 완료)` 로 다시 씁니다.
  *     문서에서 직접 [ ] → [v] 로 고친 경우, 다음 동기화 때 감지 시각을 붙여 반영합니다.
  *   그 아래 "저널 기록" 은 기존처럼 시간순으로 계속 쌓입니다.
+ *
+ * ★ 처음 한 번만 하면 되는 일
+ *   편집기 위쪽 함수 목록에서 authorize 를 고르고 ▶ 실행 → 구글 계정 권한 허용
+ *   (그다음 배포 > 새 배포 > 웹 앱 > 액세스: 모든 사용자)
  * ==========================================================================
  */
 
+/* ---------- 저장 위치 ---------- */
 /** 최상위 폴더 이름 */
 var ROOT_FOLDER_NAME = '저널';
 /** 음성 메모를 보관할 하위 폴더 이름 (연도 폴더 아래) */
 var MEDIA_FOLDER_NAME = 'media';
 /** 시간대 */
 var TIMEZONE = 'Asia/Seoul';
+/** 앱 안내 페이지에 표시할 GitHub Pages 주소 */
+var PAGES_URL = 'https://kimyoungchic.github.io/journal/';
+
+/* ---------- 저장 한도 ---------- */
 /** 문서에 넣을 사진의 최대 가로 폭(pt) — PC A4 문서에서도 페이지를 덮지 않도록 */
 var MAX_IMAGE_WIDTH = 360;
 /** 문서에 넣을 사진의 최대 세로 높이(pt) — 세로로 긴 사진이 페이지를 다 차지하지 않도록 */
@@ -35,7 +43,19 @@ var MAX_IMAGE_HEIGHT = 420;
 var MAX_IMAGES_PER_ENTRY = 8;
 /** 한 번에 저장할 수 있는 글자 수(안전 장치) */
 var MAX_TEXT_LENGTH = 20000;
-/** 다이어리 종이 배경색 (따뜻한 미색) */
+/** 앱 화면에 돌려줄 최근 기록 개수 */
+var RECENT_ENTRY_LIMIT = 5;
+/** 문서에 적을 스케줄 최대 개수 */
+var MAX_SCHEDULE_ITEMS = 8;
+/** 하루에 둘 수 있는 할일 최대 개수 */
+var MAX_TODOS = 30;
+/** 할일 한 줄 최대 글자 수 */
+var MAX_TODO_LENGTH = 120;
+/** 할일 우선순위 */
+var PRIORITIES = ['A', 'B', 'C'];
+
+/* ---------- 다이어리 서식 ---------- */
+/** 종이 배경색 (따뜻한 미색) */
 var PAPER_COLOR = '#FFFDF9';
 /** 문서 여백(pt) — 위 · 아래 · 왼쪽 · 오른쪽 */
 var PAGE_MARGIN_TOP = 54;
@@ -56,10 +76,6 @@ var BODY_COLOR = '#2F2923';
 var VOICE_LINK_COLOR = '#7D4221';
 /** 음성 메모 링크 문구 (재생시간이 없을 때) */
 var VOICE_LINK_LABEL = '🎙️ 음성 메모 (파일 열기)';
-/** 오늘 문서에서 앱 화면에 보여줄 최근 기록 개수 */
-var RECENT_ENTRY_LIMIT = 5;
-/** GitHub Pages 앱 주소 (안내 페이지에 표시) */
-var PAGES_URL = 'https://kimyoungchic.github.io/journal/';
 
 /* ---------- 플래너 (스케줄 · 할일) ---------- */
 /** 문서 상단 플래너 섹션 제목 — 이 글자로 섹션을 찾습니다. 바꾸면 기존 문서와 이어지지 않습니다. */
@@ -80,20 +96,28 @@ var PLANNER_TODO_BG = '#FAF4E9';
 var PLANNER_DONE_COLOR = '#8C7A66';
 /** 비어 있는 섹션 안내 글자색 */
 var PLANNER_EMPTY_COLOR = '#A89681';
-/** 문서에 적을 스케줄 최대 개수 */
-var MAX_SCHEDULE_ITEMS = 8;
-/** 하루에 둘 수 있는 할일 최대 개수 */
-var MAX_TODOS = 30;
-/** 할일 한 줄 최대 글자 수 */
-var MAX_TODO_LENGTH = 120;
-/** 할일 우선순위 */
-var PRIORITIES = ['A', 'B', 'C'];
-/** 시간 표기 검사용 */
-var TIME_PATTERN = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
 
 /* ==========================================================================
- * 웹앱 진입점
+ * 0. 권한 승인 — 편집기에서 이 함수를 ▶ 실행하면 권한 승인 창이 뜹니다
+ * --------------------------------------------------------------------------
+ * · 일부러 try/catch 로 감싸지 않았습니다.
+ *   권한이 없으면 오류를 감추지 않고 그대로 보여 주어, 원인을 바로 알 수 있게 합니다.
+ * · 드라이브와 캘린더를 실제로 한 번씩 건드리므로, 필요한 권한이 모두 함께 요청됩니다.
+ * ========================================================================== */
+function authorize() {
+  var rootName = DriveApp.getRootFolder().getName();
+  var calendarName = CalendarApp.getDefaultCalendar().getName();
+
+  Logger.log('드라이브 최상위 폴더: ' + rootName);
+  Logger.log('기본 캘린더: ' + calendarName);
+
+  return '권한 확인 완료 — 드라이브 "' + rootName + '" · 캘린더 "' + calendarName + '"';
+}
+
+
+/* ==========================================================================
+ * 1. 웹앱 진입점
  * ========================================================================== */
 
 /**
@@ -105,7 +129,7 @@ var TIME_PATTERN = /^([01]?\d|2[0-3]):[0-5]\d$/;
  */
 function doGet(e) {
   var action = requestAction_(e);
-  if (action === 'status' || action === 'gettodaystatus' || action === 'ping') {
+  if (isStatusAction_(action)) {
     return jsonOutput_(getTodayStatus());
   }
   return HtmlService.createHtmlOutput(infoPageHtml_())
@@ -135,13 +159,14 @@ function doPost(e) {
   var action = requestAction_(payload);
   if (!action) {
     // action 없이 내용만 온 경우에는 저장으로 봅니다.
-    action = (payload.text !== undefined || payload.images !== undefined || payload.audio !== undefined) ? 'save' : 'help';
+    action = (payload.text !== undefined || payload.images !== undefined || payload.audio !== undefined)
+      ? 'save'
+      : 'help';
   }
 
   try {
-    if (action === 'status' || action === 'gettodaystatus' || action === 'ping') {
-      return jsonOutput_(getTodayStatus());
-    }
+    if (isStatusAction_(action)) return jsonOutput_(getTodayStatus());
+
     if (action === 'save' || action === 'savejournalentry') {
       return jsonOutput_(saveJournalEntry(payload));
     }
@@ -175,9 +200,12 @@ function doPost(e) {
   }
 }
 
-/**
- * 요청에서 action 이름을 꺼냅니다. (?action=, ?fn=, body.action 등)
- */
+/** 상태 조회로 볼 action 인지 (?action=status / ping / getTodayStatus) */
+function isStatusAction_(action) {
+  return action === 'status' || action === 'gettodaystatus' || action === 'ping';
+}
+
+/** 요청에서 action 이름을 꺼냅니다. (?action=, ?fn=, body.action 등) */
 function requestAction_(src) {
   src = src || {};
   var value = '';
@@ -237,13 +265,12 @@ function infoPageHtml_() {
   var status = getTodayStatus();
   var saved = (status && status.ok) ? (status.entryCount + '개') : '확인하지 못했어요';
   var today = (status && status.dateStr) ? status.dateStr : '';
-  var plannerLine = '';
+
+  var plannerLine = '플래너는 앱에서 열면 함께 갱신됩니다.';
   if (status && status.ok && status.planner) {
     var pl = status.planner;
     plannerLine = '오늘 할일: ' + (pl.todoCount || 0) + '개 (마친 것 ' + (pl.doneCount || 0) + '개) · 스케줄 '
       + ((pl.schedule || []).length) + '개';
-  } else {
-    plannerLine = '플래너는 앱에서 열면 함께 갱신됩니다.';
   }
 
   return [
@@ -272,7 +299,7 @@ function infoPageHtml_() {
 
 
 /* ==========================================================================
- * 조회
+ * 2. 조회
  * ========================================================================== */
 
 /**
@@ -287,29 +314,16 @@ function getTodayStatus() {
     var now = new Date();
     var dateStr = Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
     var nowHHmm = Utilities.formatDate(now, TIMEZONE, 'HH:mm');
-    var yearStr = dateStr.substring(0, 4);
 
-    var doc = null;
-    var duplicates = 0;
-    var root = findSubFolder_(null, ROOT_FOLDER_NAME); // null -> 내 드라이브
-    if (root) {
-      var yearFolder = findSubFolder_(root, yearStr);
-      if (yearFolder) {
-        var info = findDocInfo_(yearFolder, dateStr);
-        doc = info.doc;
-        duplicates = info.duplicates;
-      }
-    }
+    var info = findDocInfoByDate_(dateStr);
+    var doc = info.doc;
 
     // 기록을 먼저 읽고, 그 다음 플래너 섹션을 맞춥니다. (맞추기는 실패해도 기록은 그대로)
     var entries = doc ? readEntries_(doc) : [];
     var docUrl = doc ? doc.getUrl() : '';
-    var planner = null;
-    if (doc) {
-      planner = syncPlannerForDoc_(doc, dateStr, nowHHmm, true);
-    } else {
-      planner = plannerWithoutDoc_(dateStr, nowHHmm);
-    }
+    var planner = doc
+      ? syncPlannerForDoc_(doc, dateStr, nowHHmm, true)
+      : plannerWithoutDoc_(dateStr, nowHHmm);
 
     return {
       ok: true,
@@ -321,7 +335,7 @@ function getTodayStatus() {
       planner: planner,
       capabilities: { planner: true, schedule: true, day: true, todoTime: true },
       yesterday: yesterdayInfo_(dateStr),
-      duplicateDocs: duplicates,
+      duplicateDocs: info.duplicates,
       serverTime: nowHHmm
     };
   } catch (err) {
@@ -342,7 +356,6 @@ function getTodayStatus() {
   }
 }
 
-
 /**
  * 오늘 문서를 읽어 최근 기록을 뽑아냅니다. (최신 기록이 배열의 앞)
  * 각 기록: { time: 'HH:mm', text: '내용 요약', photos: 사진 수, hasVoice: true/false }
@@ -360,44 +373,39 @@ function readEntries_(doc) {
       var child = body.getChild(i);
       var type = child.getType();
 
-      if (type === DocumentApp.ElementType.PARAGRAPH) {
-        var para = child.asParagraph();
-        var text = para.getText();
-
-        // 문서 위쪽 "오늘의 스케줄 & 할일" 은 기록이 아니므로 건너뜁니다.
-        if (isPlannerHeading_(text)) { inPlanner = true; continue; }
-        if (isJournalHeading_(text)) { inPlanner = false; current = null; continue; }
-        if (inPlanner) continue;
-
-        // 이 단락 안에 들어 있는 사진 수 (appendImage 는 사진을 담은 단락을 만듭니다)
-        var imageCount = 0;
-        try {
-          for (var k = 0; k < para.getNumChildren(); k++) {
-            if (para.getChild(k).getType() === DocumentApp.ElementType.INLINE_IMAGE) imageCount += 1;
-          }
-        } catch (eImg) { imageCount = 0; }
-
-        var stamp = timestampOf_(para, text);
-
-        if (stamp) {
-          current = { time: stamp.time, text: stamp.rest || '', photos: imageCount, hasVoice: false };
-          entries.push(current);
-          continue;
-        }
-        if (!current) continue; // 첫 시간 표시 전 내용은 무시
-
-        if (imageCount) current.photos += imageCount;
-
-        var line = String(text).replace(/^\s+|\s+$/g, '');
-        if (!line) continue;
-        if (line.indexOf('음성 메모') >= 0) {
-          current.hasVoice = true;
-          continue;
-        }
-        current.text = current.text ? current.text + '\n' + line : line;
-      } else if (type === DocumentApp.ElementType.INLINE_IMAGE) {
+      if (type === DocumentApp.ElementType.INLINE_IMAGE) {
         if (current) current.photos += 1;
+        continue;
       }
+      if (type !== DocumentApp.ElementType.PARAGRAPH) continue;
+
+      var para = child.asParagraph();
+      var text = para.getText();
+
+      // 문서 위쪽 "오늘의 스케줄 & 할일" 은 기록이 아니므로 건너뜁니다.
+      if (isPlannerHeading_(text)) { inPlanner = true; continue; }
+      if (isJournalHeading_(text)) { inPlanner = false; current = null; continue; }
+      if (inPlanner) continue;
+
+      var imageCount = countImagesIn_(para);
+      var stamp = timestampOf_(para, text);
+
+      if (stamp) {
+        current = { time: stamp.time, text: stamp.rest || '', photos: imageCount, hasVoice: false };
+        entries.push(current);
+        continue;
+      }
+      if (!current) continue; // 첫 시간 표시 전 내용은 무시
+
+      if (imageCount) current.photos += imageCount;
+
+      var line = String(text).replace(/^\s+|\s+$/g, '');
+      if (!line) continue;
+      if (line.indexOf('음성 메모') >= 0) {
+        current.hasVoice = true;
+        continue;
+      }
+      current.text = current.text ? current.text + '\n' + line : line;
     }
   } catch (err) {
     // 읽기 실패는 치명적이지 않습니다. 지금까지 읽은 것만 돌려줍니다.
@@ -413,13 +421,26 @@ function readEntries_(doc) {
   return entries.slice(Math.max(0, entries.length - RECENT_ENTRY_LIMIT)).reverse();
 }
 
+/** 단락 안에 들어 있는 사진 수 */
+function countImagesIn_(para) {
+  var count = 0;
+  try {
+    for (var k = 0; k < para.getNumChildren(); k++) {
+      if (para.getChild(k).getType() === DocumentApp.ElementType.INLINE_IMAGE) count += 1;
+    }
+  } catch (e) {
+    count = 0;
+  }
+  return count;
+}
+
 
 /* ==========================================================================
- * 저장
+ * 3. 저장 (앱의 "저장하기" 버튼)
  * ========================================================================== */
 
 /**
- * 오늘의 기록을 저장합니다. (앱의 "저장하기" 버튼)
+ * 오늘의 기록을 저장합니다.
  *
  * payload = {
  *   text: '메모',
@@ -451,14 +472,12 @@ function saveJournalEntry(payload) {
       .replace(/\r/g, '\n')
       .replace(/^\s+|\s+$/g, '');
 
-    if (text.length > MAX_TEXT_LENGTH) {
-      text = text.substring(0, MAX_TEXT_LENGTH);
-    }
+    if (text.length > MAX_TEXT_LENGTH) text = text.substring(0, MAX_TEXT_LENGTH);
 
     var images = (payload.images instanceof Array) ? payload.images : [];
     var audio = payload.audio || null;
-
     var hasAudio = !!(audio && audio.data);
+
     if (!text && images.length === 0 && !hasAudio) {
       return failure_('내용이 비어 있어요. 메모·사진·음성 중 하나는 남겨 주세요.');
     }
@@ -480,17 +499,15 @@ function saveJournalEntry(payload) {
     if (info.duplicates > 1) {
       warnings.push('이름이 같은 문서가 ' + info.duplicates + '개 있어 가장 최근 문서에 저장했어요.');
     }
-    if (!doc) {
-      doc = createDoc_(yearFolder, dateStr);
-    }
+    if (!doc) doc = createDoc_(yearFolder, dateStr);
 
     // ---------- 4. 문서에 기록 덧붙이기 ----------
     var body = doc.getBody();
     var firstEntryOfDay = !hasEntry_(body);
 
-    if (firstEntryOfDay) {
+    if (firstEntryOfDay && !hasHeader_(body)) {
       // 그날 처음 만든 문서 → 다이어리 서식(종이 배경 · 여백 · 날짜 헤더 · 구분선)
-      if (!hasHeader_(body)) writeHeader_(body, dateStr);
+      writeHeader_(body, dateStr);
     }
 
     // 문서 위쪽 플래너 섹션을 지금 상태에 맞춰 둡니다. (실패해도 기록 저장은 계속)
@@ -499,16 +516,10 @@ function saveJournalEntry(payload) {
       body = doc.getBody();
     } catch (ePlanner) { /* 플래너 갱신 실패는 기록 저장을 막지 않습니다 */ }
 
-    if (!firstEntryOfDay) {
-      body.appendHorizontalRule(); // 기록과 기록 사이 은은한 구분선
-    }
+    if (!firstEntryOfDay) body.appendHorizontalRule(); // 기록과 기록 사이 은은한 구분선
 
-    var tsPara = body.appendParagraph(timeStr);
-    styleTimestamp_(tsPara);
-
-    if (text) {
-      styleBodyText_(body.appendParagraph(text));
-    }
+    styleTimestamp_(body.appendParagraph(timeStr));
+    if (text) styleBodyText_(body.appendParagraph(text));
 
     // 사진
     var photoCount = 0;
@@ -520,16 +531,12 @@ function saveJournalEntry(payload) {
       }
       for (var i = 0; i < toInsert; i++) {
         try {
-          if (insertImage_(body, images[i])) {
-            photoCount += 1;
-          }
+          if (insertImage_(body, images[i])) photoCount += 1;
         } catch (e) {
           photoErrors += 1;
         }
       }
-      if (photoErrors > 0) {
-        warnings.push(photoErrors + '장의 사진을 문서에 넣지 못했어요.');
-      }
+      if (photoErrors > 0) warnings.push(photoErrors + '장의 사진을 문서에 넣지 못했어요.');
     }
 
     // 음성 메모
@@ -553,8 +560,7 @@ function saveJournalEntry(payload) {
     doc.saveAndClose();
 
     // ---------- 6. 앱에 돌려줄 요약 ----------
-    var preview = text;
-    if (preview.length > 160) preview = preview.substring(0, 160) + '…';
+    var preview = text.length > 160 ? text.substring(0, 160) + '…' : text;
 
     return {
       ok: true,
@@ -564,12 +570,7 @@ function saveJournalEntry(payload) {
       savedText: preview,
       photos: photoCount,
       mediaLinks: mediaLinks,
-      entry: {
-        time: timeStr,
-        text: preview,
-        photos: photoCount,
-        hasVoice: mediaLinks.length > 0
-      },
+      entry: { time: timeStr, text: preview, photos: photoCount, hasVoice: mediaLinks.length > 0 },
       warnings: warnings,
       error: ''
     };
@@ -583,12 +584,7 @@ function saveJournalEntry(payload) {
   }
 }
 
-
-/* ==========================================================================
- * Drive / Docs 도우미
- * ========================================================================== */
-
-/** 실패 응답의 기본 형태 */
+/** 저장 실패 응답의 기본 형태 */
 function failure_(message) {
   return {
     ok: false,
@@ -603,6 +599,11 @@ function failure_(message) {
     error: message || '알 수 없는 오류가 발생했어요.'
   };
 }
+
+
+/* ==========================================================================
+ * 4. Drive / Docs — 폴더와 문서
+ * ========================================================================== */
 
 /** 저널 최상위 폴더를 찾고, 없으면 만듭니다. */
 function getOrCreateRootFolder_() {
@@ -630,7 +631,7 @@ function getOrCreateSubFolder_(parent, name) {
 
 /**
  * 폴더를 이름으로 찾습니다. (휴지통에 있는 항목은 건너뜁니다)
- * parent 가 null 이면 내 드라이브를 검색합니다.
+ * parent 가 null 이면 내 드라이브에서 찾습니다.
  */
 function findSubFolder_(parent, name) {
   try {
@@ -653,7 +654,7 @@ function findSubFolder_(parent, name) {
  * @return {{doc: Document|null, duplicates: number}}
  */
 function findDocInfo_(folder, name) {
-  var bestId = null;
+  var best = null;
   var bestTime = 0;
   var duplicates = 0;
 
@@ -671,8 +672,8 @@ function findDocInfo_(folder, name) {
       } catch (e) {
         updated = 0;
       }
-      if (!bestId || updated > bestTime) {
-        bestId = file.getId();
+      if (!best || updated > bestTime) {
+        best = file.getId();
         bestTime = updated;
       }
     }
@@ -681,9 +682,9 @@ function findDocInfo_(folder, name) {
   }
 
   var doc = null;
-  if (bestId) {
+  if (best) {
     try {
-      doc = DocumentApp.openById(bestId);
+      doc = DocumentApp.openById(best);
     } catch (e2) {
       doc = null;
     }
@@ -705,17 +706,47 @@ function createDoc_(folder, name) {
   return doc;
 }
 
-/** 문서 본문이 비어 있는지 (새로 만든 문서인지) 확인합니다. */
-function isBodyEmpty_(body) {
+/**
+ * 날짜로 그날 문서를 찾습니다. (없으면 doc=null, 만들지 않음)
+ * 같은 이름의 문서가 몇 개인지(duplicates)도 함께 알려 줍니다.
+ *
+ * @return {{doc: Document|null, duplicates: number}}
+ */
+function findDocInfoByDate_(dateStr) {
+  var none = { doc: null, duplicates: 0 };
   try {
-    if (body.getText().replace(/\s/g, '') !== '') return false;
-    if (body.getNumChildren() > 1) return false;
-    if (body.getImages().length > 0) return false;
-    if (body.getTables().length > 0) return false;
-    return true;
+    var root = findSubFolder_(null, ROOT_FOLDER_NAME);
+    if (!root) return none;
+    var yearFolder = findSubFolder_(root, String(dateStr).substring(0, 4));
+    if (!yearFolder) return none;
+    return findDocInfo_(yearFolder, dateStr);
   } catch (e) {
-    return false;
+    return none;
   }
+}
+
+/** 날짜로 그날 문서를 찾습니다. (없으면 null) */
+function findDocByDate_(dateStr) {
+  return findDocInfoByDate_(dateStr).doc;
+}
+
+/** 오늘 문서를 찾고, 없으면 다이어리 서식으로 만들어 돌려줍니다. (할일을 처음 적을 때) */
+function ensureTodayDoc_(dateStr) {
+  var doc = findDocByDate_(dateStr);
+  if (doc) return doc;
+
+  var root = getOrCreateRootFolder_();
+  var yearFolder = getOrCreateSubFolder_(root, String(dateStr).substring(0, 4));
+
+  var info = findDocInfo_(yearFolder, dateStr);
+  if (info.doc) return info.doc;
+
+  var created = createDoc_(yearFolder, dateStr);
+  try {
+    var body = created.getBody();
+    if (!hasHeader_(body)) writeHeader_(body, dateStr);
+  } catch (e) { /* 서식 실패는 무시 — 플래너 섹션은 그래도 들어갑니다 */ }
+  return created;
 }
 
 /** 본문에서 첫 번째 빈 단락을 찾습니다. (새 문서의 기본 빈 줄 재사용) */
@@ -729,9 +760,36 @@ function firstEmptyParagraph_(body) {
   return null;
 }
 
+/** 본문에 이미 시간 기록이 있는지 */
+function hasEntry_(body) {
+  try {
+    var total = body.getNumChildren();
+    for (var i = 0; i < total; i++) {
+      var c = body.getChild(i);
+      if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
+      var p = c.asParagraph();
+      if (timestampOf_(p, p.getText())) return true;
+    }
+  } catch (e) { /* 무시 */ }
+  return false;
+}
+
+/** 본문에서 조건에 맞는 첫 단락의 위치 (없으면 -1) */
+function findParagraphIndex_(body, tester) {
+  try {
+    var total = body.getNumChildren();
+    for (var i = 0; i < total; i++) {
+      var c = body.getChild(i);
+      if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
+      if (tester(String(c.asParagraph().getText() || ''))) return i;
+    }
+  } catch (e) { /* 무시 */ }
+  return -1;
+}
+
 
 /* ==========================================================================
- * 다이어리 서식
+ * 5. 다이어리 서식
  * --------------------------------------------------------------------------
  * · 종이 배경(#FFFDF9) + 넉넉한 여백
  * · 맨 위: JOURNAL · {연도} 키커 → YYYY년 M월 D일 {요일} 제목 → 가로 구분선
@@ -797,10 +855,7 @@ function styleKicker_(para) {
   try {
     para.setSpacingBefore(0);
     para.setSpacingAfter(2);
-    para.editAsText()
-      .setBold(true)
-      .setFontSize(9)
-      .setForegroundColor(KICKER_COLOR);
+    para.editAsText().setBold(true).setFontSize(9).setForegroundColor(KICKER_COLOR);
   } catch (e) { /* 꾸미기는 선택 사항 */ }
 }
 
@@ -809,10 +864,7 @@ function styleTitle_(para) {
   try {
     para.setSpacingBefore(0);
     para.setSpacingAfter(6);
-    para.editAsText()
-      .setBold(true)
-      .setFontSize(20)
-      .setForegroundColor(TITLE_COLOR);
+    para.editAsText().setBold(true).setFontSize(20).setForegroundColor(TITLE_COLOR);
   } catch (e) { /* 꾸미기는 선택 사항 */ }
 }
 
@@ -836,9 +888,7 @@ function styleBodyText_(para) {
     para.setSpacingBefore(0);
     para.setSpacingAfter(10);
     para.setLineSpacing(1.5);
-    para.editAsText()
-      .setFontSize(11)
-      .setForegroundColor(BODY_COLOR);
+    para.editAsText().setFontSize(11).setForegroundColor(BODY_COLOR);
   } catch (e) { /* 꾸미기는 선택 사항 */ }
 }
 
@@ -848,10 +898,7 @@ function styleVoiceLink_(para) {
     para.setSpacingBefore(2);
     para.setSpacingAfter(10);
     para.setLineSpacing(1.3);
-    para.editAsText()
-      .setFontSize(10)
-      .setItalic(true)
-      .setForegroundColor(VOICE_LINK_COLOR);
+    para.editAsText().setFontSize(10).setItalic(true).setForegroundColor(VOICE_LINK_COLOR);
   } catch (e) { /* 꾸미기는 선택 사항 */ }
 }
 
@@ -894,9 +941,7 @@ function timestampOf_(para, text) {
   var line = String(text === undefined || text === null ? '' : text);
 
   var plain = line.match(/^\s*(\d{1,2}:\d{2})\s*$/);
-  if (plain && isTimestampColor_(para)) {
-    return { time: plain[1], rest: '' };
-  }
+  if (plain && isTimestampColor_(para)) return { time: plain[1], rest: '' };
 
   var legacy = line.match(/^\s*\[(\d{1,2}:\d{2})\]\s*([\s\S]*)$/);
   if (legacy) {
@@ -916,6 +961,11 @@ function isTimestampColor_(para) {
   if (!color) return true; // 색을 읽지 못하면 모양만으로 판단
   return color === String(TIMESTAMP_COLOR).toLowerCase();
 }
+
+
+/* ==========================================================================
+ * 6. 사진 / 음성 메모
+ * ========================================================================== */
 
 /**
  * base64 사진을 문서에 넣고, 보기 좋은 크기로 줄입니다.
@@ -952,10 +1002,8 @@ function fitImageSize_(picture) {
     if (height > MAX_IMAGE_HEIGHT) scale = Math.min(scale, MAX_IMAGE_HEIGHT / height);
     if (scale >= 1) return; // 이미 상한 안
 
-    var newWidth = Math.max(1, Math.round(width * scale));
-    var newHeight = Math.max(1, Math.round(height * scale));
-    picture.setWidth(newWidth);
-    picture.setHeight(newHeight);
+    picture.setWidth(Math.max(1, Math.round(width * scale)));
+    picture.setHeight(Math.max(1, Math.round(height * scale)));
   } catch (e) { /* 크기 조정 실패는 무시 */ }
 }
 
@@ -980,11 +1028,7 @@ function saveAudio_(yearFolder, dateStr, timeStr, audio) {
     file.setDescription('저널 음성 메모 · ' + dateStr + ' ' + timeStr);
   } catch (e) { /* 설명은 선택 사항 */ }
 
-  return {
-    name: fileName,
-    url: file.getUrl(),
-    duration: Number(audio.duration || 0)
-  };
+  return { name: fileName, url: file.getUrl(), duration: Number(audio.duration || 0) };
 }
 
 /** media 폴더 안에서 파일명이 겹치지 않게 만듭니다. */
@@ -1021,7 +1065,7 @@ function extensionForAudio_(mime) {
 
 
 /* ==========================================================================
- * 플래너 (스케줄 & 할일)
+ * 7. 플래너 (스케줄 & 할일)
  * --------------------------------------------------------------------------
  * · 스케줄: 구글 캘린더(오늘) 에서 읽어, 시각이 있는 일정만 추려 문서에 적습니다.
  *           캘린더를 읽지 못하면 문서에 이미 적혀 있던 스케줄 줄을 그대로 씁니다(백업).
@@ -1037,10 +1081,12 @@ function getPlannerResponse() {
     var now = new Date();
     var dateStr = Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
     var nowHHmm = Utilities.formatDate(now, TIMEZONE, 'HH:mm');
+
     var doc = findDocByDate_(dateStr);
     var planner = doc
       ? syncPlannerForDoc_(doc, dateStr, nowHHmm, true)
       : plannerWithoutDoc_(dateStr, nowHHmm);
+
     return { ok: true, planner: planner, docUrl: planner.docUrl || '', error: '' };
   } catch (err) {
     return { ok: false, planner: null, docUrl: '', error: errorMessage_(err) };
@@ -1049,10 +1095,7 @@ function getPlannerResponse() {
 
 /** 오늘 문서의 플래너 섹션을 읽어 앱에 돌려줄 모양으로 만듭니다. (달라졌으면 제자리에서 다시 씀) */
 function syncPlannerForDoc_(doc, dateStr, nowHHmm, closeIt) {
-  var docUrl = doc ? doc.getUrl() : '';
-  var cal = readCalendarEvents_(dateStr);
-  var block = readPlannerBlock_(doc);
-  var planner = mergePlanner_(dateStr, block, cal, nowHHmm);
+  var planner = mergePlanner_(dateStr, readPlannerBlock_(doc), readCalendarEvents_(dateStr), nowHHmm);
 
   var wrote = false;
   if (planner.changed) {
@@ -1063,9 +1106,10 @@ function syncPlannerForDoc_(doc, dateStr, nowHHmm, closeIt) {
   }
 
   var out = publicPlanner_(planner, nowHHmm);
-  out.docUrl = docUrl;
+  out.docUrl = doc ? doc.getUrl() : '';
   out.docExists = true;
   out.updated = wrote;
+
   if (closeIt && doc) {
     try { doc.saveAndClose(); } catch (eClose) { /* 무시 */ }
   }
@@ -1163,59 +1207,128 @@ function publicPlanner_(planner, nowHHmm) {
   };
 }
 
-/** 오늘 캘린더 일정 중 '시간이 있는 일정'만 뽑습니다. */
+/**
+ * 오늘 캘린더 일정 중 '시간이 있는 일정'만 뽑습니다.
+ *
+ * 캘린더를 읽지 못하는 경우를 모두 구분해 돌려줍니다.
+ *   · 캘린더 서비스가 없는 경우
+ *   · 날짜를 읽지 못한 경우
+ *   · 기본 캘린더가 없는 경우 (null)
+ *   · 권한이 없거나 일시 오류가 난 경우
+ * 이때 error 에는 앱 화면에 그대로 보여 줄 수 있는 사유가 담깁니다.
+ *
+ * @return {{ok: boolean, events: Array, total: number, error: string}}
+ */
 function readCalendarEvents_(dateStr) {
-  try {
-    if (typeof CalendarApp === 'undefined') {
-      return { ok: false, events: [], total: 0, error: '캘린더를 쓸 수 없어요.' };
-    }
-    var start = new Date(String(dateStr) + 'T00:00:00+09:00');
-    if (isNaN(start.getTime())) {
-      return { ok: false, events: [], total: 0, error: '날짜를 읽지 못했어요.' };
-    }
-    var end = new Date(start.getTime() + 24 * 3600 * 1000);
-
-    var calendar = CalendarApp.getDefaultCalendar();
-    var list = calendar.getEvents(start, end) || [];
-    var events = [];
-
-    for (var i = 0; i < list.length; i++) {
-      var ev = list[i];
-      var declined = false;
-      try {
-        if (typeof CalendarApp.GuestStatus !== 'undefined' && typeof ev.getMyStatus === 'function') {
-          declined = (ev.getMyStatus() === CalendarApp.GuestStatus.NO);
-        }
-      } catch (eStatus) { declined = false; }
-      if (declined) continue;
-
-      var item = { time: '종일', title: '', location: '' };
-      try { item.title = String(ev.getTitle() || '').trim(); } catch (e1) { item.title = ''; }
-      if (!item.title) item.title = '(제목 없음)';
-
-      var allDay = false;
-      try { allDay = !!ev.isAllDayEvent(); } catch (e2) { allDay = false; }
-      if (!allDay) {
-        try { item.time = Utilities.formatDate(ev.getStartTime(), TIMEZONE, 'HH:mm'); } catch (e3) { item.time = '종일'; }
-      }
-      try { item.location = String(ev.getLocation() || '').trim(); } catch (e4) { item.location = ''; }
-      events.push(item);
-    }
-
-    events.sort(function (a, b) {
-      var ra = (a.time === '종일') ? '00:00' : a.time;
-      var rb = (b.time === '종일') ? '00:00' : b.time;
-      if (ra < rb) return -1;
-      if (ra > rb) return 1;
-      if (a.title < b.title) return -1;
-      if (a.title > b.title) return 1;
-      return 0;
-    });
-
-    return { ok: true, events: events.slice(0, MAX_SCHEDULE_ITEMS), total: events.length, error: '' };
-  } catch (err) {
-    return { ok: false, events: [], total: 0, error: errorMessage_(err) };
+  if (typeof CalendarApp === 'undefined') {
+    return calendarFailure_('이 스크립트에서 캘린더 서비스를 쓸 수 없어요.');
   }
+
+  var dayStart = new Date(String(dateStr) + 'T00:00:00+09:00');
+  if (isNaN(dayStart.getTime())) {
+    return calendarFailure_('날짜(' + dateStr + ')를 읽지 못했어요.');
+  }
+  var dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
+
+  // 1) 기본 캘린더 — 권한이 없으면 여기서 오류가 나거나 null 이 옵니다.
+  var calendar = null;
+  try {
+    calendar = CalendarApp.getDefaultCalendar();
+  } catch (eCal) {
+    return calendarFailure_(calendarErrorText_(eCal));
+  }
+  if (!calendar) {
+    return calendarFailure_('기본 캘린더를 찾지 못했어요. 구글 캘린더에 로그인되어 있는지 확인해 주세요.');
+  }
+
+  // 2) 오늘 일정
+  var list = [];
+  try {
+    list = calendar.getEvents(dayStart, dayEnd) || [];
+  } catch (eList) {
+    return calendarFailure_(calendarErrorText_(eList));
+  }
+
+  var events = [];
+  for (var i = 0; i < list.length; i++) {
+    var ev = list[i];
+    var declined = false;
+    try {
+      if (typeof CalendarApp.GuestStatus !== 'undefined' && typeof ev.getMyStatus === 'function') {
+        declined = (ev.getMyStatus() === CalendarApp.GuestStatus.NO);
+      }
+    } catch (eStatus) { declined = false; }
+    if (declined) continue;
+
+    var item = { time: '종일', title: '', location: '' };
+    try { item.title = String(ev.getTitle() || '').trim(); } catch (e1) { item.title = ''; }
+    if (!item.title) item.title = '(제목 없음)';
+
+    var allDay = false;
+    try { allDay = !!ev.isAllDayEvent(); } catch (e2) { allDay = false; }
+    if (!allDay) {
+      try { item.time = Utilities.formatDate(ev.getStartTime(), TIMEZONE, 'HH:mm'); } catch (e3) { item.time = '종일'; }
+    }
+    try { item.location = String(ev.getLocation() || '').trim(); } catch (e4) { item.location = ''; }
+    events.push(item);
+  }
+
+  events.sort(compareSchedule_);
+
+  return { ok: true, events: events.slice(0, MAX_SCHEDULE_ITEMS), total: events.length, error: '' };
+}
+
+/** 캘린더를 읽지 못했을 때의 응답 */
+function calendarFailure_(message) {
+  return { ok: false, events: [], total: 0, error: message || '캘린더를 읽지 못했어요.' };
+}
+
+/**
+ * 캘린더 오류를 사람이 읽을 문장으로 바꿉니다.
+ * 권한 문제는 원인과 할 일을 함께 알려 줍니다. (앱 화면에 그대로 나옵니다)
+ */
+function calendarErrorText_(err) {
+  var raw = errorMessage_(err);
+  if (/authoriz|permission|scope|not been granted|denied|권한/i.test(raw)) {
+    return '캘린더 접근 권한이 없어요. Apps Script 편집기에서 authorize 를 한 번 실행해 권한을 허용해 주세요. (원문: '
+      + raw + ')';
+  }
+  return raw;
+}
+
+/** 일정 정렬 — 종일 먼저, 그다음 시각 순, 같으면 제목 순 */
+function compareSchedule_(a, b) {
+  var ra = (a.time === '종일') ? '00:00' : a.time;
+  var rb = (b.time === '종일') ? '00:00' : b.time;
+  if (ra < rb) return -1;
+  if (ra > rb) return 1;
+  if (a.title < b.title) return -1;
+  if (a.title > b.title) return 1;
+  return 0;
+}
+
+/**
+ * 플래너 섹션의 위치를 찾습니다.
+ * start = 제목 줄, end = 섹션 끝(저널 기록 제목 또는 첫 시간 기록) 바로 앞.
+ *
+ * @return {{found: boolean, start: number, end: number, hasJournalHeading: boolean}}
+ */
+function plannerRange_(body) {
+  var total = body.getNumChildren();
+  var start = findParagraphIndex_(body, isPlannerHeading_);
+  if (start < 0) return { found: false, start: -1, end: -1, hasJournalHeading: false };
+
+  var end = total;
+  var hasJournalHeading = false;
+  for (var i = start + 1; i < total; i++) {
+    var child = body.getChild(i);
+    if (child.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
+    var para = child.asParagraph();
+    var text = String(para.getText() || '');
+    if (isJournalHeading_(text)) { end = i; hasJournalHeading = true; break; }
+    if (timestampOf_(para, text)) { end = i; break; }
+  }
+  return { found: true, start: start, end: end, hasJournalHeading: hasJournalHeading };
 }
 
 /** 문서의 플래너 섹션을 읽습니다. (없으면 found=false) */
@@ -1225,35 +1338,18 @@ function readPlannerBlock_(doc) {
 
   try {
     var body = doc.getBody();
-    var total = body.getNumChildren();
-    var start = -1;
-
-    for (var i = 0; i < total; i++) {
-      var c = body.getChild(i);
-      if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
-      if (isPlannerHeading_(c.asParagraph().getText())) { start = i; break; }
-    }
-    if (start < 0) return out;
+    var range = plannerRange_(body);
+    if (!range.found) return out;
 
     out.found = true;
-    out.startIndex = start;
+    out.startIndex = range.start;
+    out.endIndex = range.end;
 
-    var end = total;
-    for (var j = start + 1; j < total; j++) {
-      var ch = body.getChild(j);
-      if (ch.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
-      var p = ch.asParagraph();
-      var text = String(p.getText() || '');
-      if (isJournalHeading_(text)) { end = j; break; }
-      if (timestampOf_(p, text)) { end = j; break; }
-    }
-    out.endIndex = end;
-
-    for (var k = start + 1; k < end; k++) {
+    for (var k = range.start + 1; k < range.end; k++) {
       var el = body.getChild(k);
       if (el.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
-      var line = String(el.asParagraph().getText() || '');
-      var plain = line.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+
+      var plain = normalizeText_(el.asParagraph().getText());
       if (!plain) continue;
       if (plain === PLANNER_SCHEDULE_LABEL) { out.hasScheduleLabel = true; continue; }
       if (plain === PLANNER_TODO_LABEL) { out.hasTodoLabel = true; continue; }
@@ -1273,34 +1369,27 @@ function readPlannerBlock_(doc) {
 /** 플래너 섹션을 그 자리에서 다시 씁니다. (아래 저널 기록은 그대로) */
 function writePlannerBlock_(doc, dateStr, planner) {
   var body = doc.getBody();
-  var total = body.getNumChildren();
-  var start = findParagraphIndex_(body, isPlannerHeading_);
+  var range = plannerRange_(body);
+  var at;
 
-  if (start < 0) {
-    start = insertionIndexForPlanner_(body);
+  if (!range.found) {
+    at = insertionIndexForPlanner_(body);
   } else {
-    var end = total;
-    var sawJournalHeading = false;
-    for (var i = start + 1; i < total; i++) {
-      var c = body.getChild(i);
-      if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
-      var p = c.asParagraph();
-      var text = String(p.getText() || '');
-      if (isJournalHeading_(text)) { end = i; sawJournalHeading = true; break; }
-      if (timestampOf_(p, text)) { end = i; break; }
-    }
+    at = range.start;
 
-    var removeEnd = sawJournalHeading ? end + 1 : end; // '저널 기록' 제목도 지우고 다시 씁니다
-    if (sawJournalHeading && removeEnd < total) {
-      if (body.getChild(removeEnd).getType() === DocumentApp.ElementType.HORIZONTAL_RULE) removeEnd += 1;
+    // 다시 쓸 범위: 제목 줄 ~ '저널 기록' (있으면 그 제목과 뒤따르는 구분선까지)
+    var total = body.getNumChildren();
+    var removeTo = range.hasJournalHeading ? range.end + 1 : range.end;
+    if (range.hasJournalHeading && removeTo < total
+        && body.getChild(removeTo).getType() === DocumentApp.ElementType.HORIZONTAL_RULE) {
+      removeTo += 1;
     }
-    for (var j = removeEnd - 1; j >= start; j--) {
+    for (var j = removeTo - 1; j >= range.start; j--) {
       try { body.removeChild(body.getChild(j)); } catch (eRm) { /* 무시 */ }
     }
   }
 
   var items = buildPlannerElements_(planner);
-  var at = start;
   for (var k = 0; k < items.length; k++) {
     var item = items[k];
     if (item.kind === 'rule') {
@@ -1318,10 +1407,9 @@ function writePlannerBlock_(doc, dateStr, planner) {
   }
 }
 
-/** 문서에 쓸 플래너 줄 목록 */
+/** 문서에 쓸 플래너 줄 목록 (제목 → 스케줄 → 할일 → 구분선 → '저널 기록') */
 function buildPlannerElements_(planner) {
-  var items = [];
-  items.push({ kind: 'title', text: PLANNER_HEADING });
+  var items = [{ kind: 'title', text: PLANNER_HEADING }];
 
   items.push({ kind: 'label', text: PLANNER_SCHEDULE_LABEL });
   var events = planner.schedule || [];
@@ -1392,12 +1480,13 @@ function stylePlannerElement_(para, item) {
   } catch (e) { /* 꾸미기는 선택 사항 */ }
 }
 
-/** 할일 한 줄 → `[ ] A 워터픽 수령 확인` / `[v] A 기타레슨비 입금 (09:25 완료)` */
+/** 할일 한 줄 → `[ ]  A  워터픽 수령 확인` / `[v]  A  기타레슨비 입금  (09:25 완료)` */
 function todoLine_(todo) {
-  var mark = todo && todo.done ? '[v]' : '[ ]';
+  var mark = (todo && todo.done) ? '[v]' : '[ ]';
   var priority = normalizePriority_(todo && todo.priority);
   var text = String((todo && todo.text) || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
   var doneAt = cleanTime_(todo && todo.doneAt);
+
   var line = mark + '  ' + priority + '  ' + text;
   if (todo && todo.done) line += doneAt ? '  (' + doneAt + ' 완료)' : '  (완료)';
   return line;
@@ -1428,7 +1517,7 @@ function parseTodoLine_(line) {
     rest = rest.replace(/\s*\(\s*완료\s*\)\s*$/, '');
   }
 
-  rest = rest.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  rest = normalizeText_(rest);
   if (!rest) return null;
   return { priority: priority, text: rest, done: done, doneAt: doneAt };
 }
@@ -1438,6 +1527,7 @@ function scheduleLine_(event) {
   var time = String((event && event.time) || '').replace(/^\s+|\s+$/g, '') || '종일';
   var title = String((event && event.title) || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '') || '(제목 없음)';
   var location = String((event && event.location) || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+
   var line = time + '  ' + title;
   if (location) line += ' (' + location + ')';
   return line;
@@ -1451,6 +1541,7 @@ function parseScheduleLine_(line) {
 
   var time = (m[1] === '종일') ? '종일' : padTime_(m[1]);
   var title = String(m[2] || '').replace(/^\s+|\s+$/g, '');
+
   var location = '';
   var lm = title.match(/\s*\(([^()]*)\)\s*$/);
   if (lm) {
@@ -1496,6 +1587,7 @@ function findTodoIndex_(todos, text, priority, index) {
   var key = normalizeText_(text);
   var prio = priority ? normalizePriority_(priority) : '';
   var i;
+
   if (key) {
     for (i = 0; i < list.length; i++) {
       if (normalizeText_(list[i].text) !== key) continue;
@@ -1506,12 +1598,41 @@ function findTodoIndex_(todos, text, priority, index) {
       if (normalizeText_(list[i].text) === key) return i;
     }
   }
+
   var at = Number(index);
   if (isFinite(at) && at >= 0 && at < list.length) return at;
   return -1;
 }
 
-/* ---------- 앱에서 오는 요청 ---------- */
+/** 플래너 섹션 제목인지 */
+function isPlannerHeading_(text) {
+  return normalizeText_(text) === PLANNER_HEADING;
+}
+
+/** '저널 기록' 제목인지 */
+function isJournalHeading_(text) {
+  return normalizeText_(text) === JOURNAL_HEADING;
+}
+
+/** 플래너 섹션을 처음 넣을 자리 — 날짜 헤더(키커·제목·구분선) 바로 아래 */
+function insertionIndexForPlanner_(body) {
+  var total = body.getNumChildren();
+  var idx = findParagraphIndex_(body, function (text) {
+    return String(text || '').replace(/^\s+/, '').indexOf('JOURNAL · ') === 0;
+  });
+  if (idx < 0) return 0;
+
+  var at = idx + 1; // 날짜 제목 줄
+  if (at < total && body.getChild(at).getType() === DocumentApp.ElementType.PARAGRAPH) at += 1;
+  if (at < total && body.getChild(at).getType() === DocumentApp.ElementType.HORIZONTAL_RULE) at += 1;
+  if (at > total) at = total;
+  return at;
+}
+
+
+/* ==========================================================================
+ * 8. 플래너 — 앱에서 오는 요청
+ * ========================================================================== */
 
 /** 할일 추가 (한 개 또는 여러 개) */
 function addPlannerTodos(payload) {
@@ -1548,9 +1669,8 @@ function togglePlannerTodo(payload) {
   payload = payload || {};
   return updatePlannerWithDoc_(function (planner, nowHHmm) {
     var idx = findTodoIndex_(planner.todos, payload.text, payload.priority, payload.index);
-    if (idx < 0) {
-      return { error: '그 할일을 문서에서 찾지 못했어요. 잠시 뒤 다시 해 보세요.' };
-    }
+    if (idx < 0) return { error: TODO_NOT_FOUND };
+
     var todo = planner.todos[idx];
     var want = (payload.done === undefined || payload.done === null) ? !todo.done : !!payload.done;
     todo.done = want;
@@ -1562,15 +1682,17 @@ function togglePlannerTodo(payload) {
 /** 할일 지우기 */
 function deletePlannerTodo(payload) {
   payload = payload || {};
-  return updatePlannerWithDoc_(function (planner, nowHHmm) {
+  return updatePlannerWithDoc_(function (planner) {
     var idx = findTodoIndex_(planner.todos, payload.text, payload.priority, payload.index);
-    if (idx < 0) {
-      return { error: '그 할일을 문서에서 찾지 못했어요. 잠시 뒤 다시 해 보세요.' };
-    }
+    if (idx < 0) return { error: TODO_NOT_FOUND };
+
     planner.todos.splice(idx, 1);
     return { changed: true };
   });
 }
+
+/** 문서에서 할일을 찾지 못했을 때의 안내 */
+var TODO_NOT_FOUND = '그 할일을 문서에서 찾지 못했어요. 잠시 뒤 다시 해 보세요.';
 
 /** 할일을 바꾸고 문서에 다시 씁니다. (잠금 → 문서 준비 → 읽기 → 바꾸기 → 쓰기) */
 function updatePlannerWithDoc_(mutateFn) {
@@ -1587,9 +1709,7 @@ function updatePlannerWithDoc_(mutateFn) {
     var nowHHmm = Utilities.formatDate(now, TIMEZONE, 'HH:mm');
 
     var doc = ensureTodayDoc_(dateStr);
-    var block = readPlannerBlock_(doc);
-    var cal = readCalendarEvents_(dateStr);
-    var planner = mergePlanner_(dateStr, block, cal, nowHHmm);
+    var planner = mergePlanner_(dateStr, readPlannerBlock_(doc), readCalendarEvents_(dateStr), nowHHmm);
 
     var result = mutateFn ? mutateFn(planner, nowHHmm) : null;
     if (result && result.error) {
@@ -1599,6 +1719,7 @@ function updatePlannerWithDoc_(mutateFn) {
     }
 
     writePlannerBlock_(doc, dateStr, planner);
+
     var docUrl = doc ? doc.getUrl() : '';
     try { if (doc) doc.saveAndClose(); } catch (eSave) { /* 무시 */ }
 
@@ -1618,11 +1739,11 @@ function getDayEntries(payload) {
   try {
     payload = payload || {};
     var dateStr = cleanDate_(payload.date);
-    if (!dateStr) {
-      dateStr = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
-    }
+    if (!dateStr) dateStr = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
+
     var doc = findDocByDate_(dateStr);
     var entries = doc ? readEntries_(doc) : [];
+
     return {
       ok: true,
       dateStr: dateStr,
@@ -1642,8 +1763,7 @@ function yesterdayInfo_(dateStr) {
   try {
     var base = new Date(String(dateStr) + 'T00:00:00+09:00');
     if (isNaN(base.getTime())) return null;
-    var y = new Date(base.getTime() - 24 * 3600 * 1000);
-    var yStr = Utilities.formatDate(y, TIMEZONE, 'yyyy-MM-dd');
+    var yStr = Utilities.formatDate(new Date(base.getTime() - 24 * 3600 * 1000), TIMEZONE, 'yyyy-MM-dd');
     var doc = findDocByDate_(yStr);
     return { dateStr: yStr, weekday: weekdayKo_(yStr), docUrl: doc ? doc.getUrl() : '' };
   } catch (e) {
@@ -1651,88 +1771,10 @@ function yesterdayInfo_(dateStr) {
   }
 }
 
-/** 날짜로 그날 문서를 찾습니다. (없으면 null, 만들지 않음) */
-function findDocByDate_(dateStr) {
-  try {
-    var root = findSubFolder_(null, ROOT_FOLDER_NAME);
-    if (!root) return null;
-    var yearFolder = findSubFolder_(root, String(dateStr).substring(0, 4));
-    if (!yearFolder) return null;
-    return findDocInfo_(yearFolder, dateStr).doc;
-  } catch (e) {
-    return null;
-  }
-}
 
-/** 오늘 문서를 찾고, 없으면 다이어리 서식으로 만들어 돌려줍니다. (할일을 처음 적을 때) */
-function ensureTodayDoc_(dateStr) {
-  var doc = findDocByDate_(dateStr);
-  if (doc) return doc;
-
-  var root = getOrCreateRootFolder_();
-  var yearFolder = getOrCreateSubFolder_(root, String(dateStr).substring(0, 4));
-  var info = findDocInfo_(yearFolder, dateStr);
-  if (info.doc) return info.doc;
-
-  var created = createDoc_(yearFolder, dateStr);
-  try {
-    var body = created.getBody();
-    if (!hasHeader_(body)) writeHeader_(body, dateStr);
-  } catch (e) { /* 서식 실패는 무시 — 플래너 섹션은 그래도 들어갑니다 */ }
-  return created;
-}
-
-/** 본문에 이미 시간 기록이 있는지 */
-function hasEntry_(body) {
-  try {
-    var total = body.getNumChildren();
-    for (var i = 0; i < total; i++) {
-      var c = body.getChild(i);
-      if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
-      var p = c.asParagraph();
-      if (timestampOf_(p, p.getText())) return true;
-    }
-  } catch (e) { /* 무시 */ }
-  return false;
-}
-
-/** 플래너 섹션 제목인지 */
-function isPlannerHeading_(text) {
-  return normalizeText_(text) === PLANNER_HEADING;
-}
-
-/** '저널 기록' 제목인지 */
-function isJournalHeading_(text) {
-  return normalizeText_(text) === JOURNAL_HEADING;
-}
-
-/** 본문에서 조건에 맞는 첫 단락의 위치 (없으면 -1) */
-function findParagraphIndex_(body, tester) {
-  try {
-    var total = body.getNumChildren();
-    for (var i = 0; i < total; i++) {
-      var c = body.getChild(i);
-      if (c.getType() !== DocumentApp.ElementType.PARAGRAPH) continue;
-      if (tester(String(c.asParagraph().getText() || ''))) return i;
-    }
-  } catch (e) { /* 무시 */ }
-  return -1;
-}
-
-/** 플래너 섹션을 처음 넣을 자리 — 날짜 헤더(제목 + 구분선) 바로 아래 */
-function insertionIndexForPlanner_(body) {
-  var total = body.getNumChildren();
-  var idx = findParagraphIndex_(body, function (text) {
-    return String(text || '').replace(/^\s+/, '').indexOf('JOURNAL · ') === 0;
-  });
-  if (idx < 0) return 0;
-
-  var at = idx + 1; // 날짜 제목 줄
-  if (at < total && body.getChild(at).getType() === DocumentApp.ElementType.PARAGRAPH) at += 1;
-  if (at < total && body.getChild(at).getType() === DocumentApp.ElementType.HORIZONTAL_RULE) at += 1;
-  if (at > total) at = total;
-  return at;
-}
+/* ==========================================================================
+ * 9. 작은 도우미들
+ * ========================================================================== */
 
 /** 글자만 남기고 공백 정리 */
 function normalizeText_(value) {
@@ -1752,8 +1794,7 @@ function normalizePriority_(value) {
 
 /** 할일 글자 정리 */
 function cleanTodoText_(value) {
-  var text = normalizeText_(value);
-  text = text.replace(/^\[[ xXvV✓✔]\]\s*/, ''); // 앞에 붙은 체크 표시는 떼어 냄
+  var text = normalizeText_(value).replace(/^\[[ xXvV✓✔]\]\s*/, ''); // 앞에 붙은 체크 표시는 떼어 냄
   if (text.length > MAX_TODO_LENGTH) text = text.substring(0, MAX_TODO_LENGTH);
   return text;
 }
@@ -1763,6 +1804,7 @@ function cleanTime_(value) {
   var s = String(value === undefined || value === null ? '' : value).replace(/^\s+|\s+$/g, '');
   var m = s.match(/^(\d{1,2}):(\d{2})$/);
   if (!m) return '';
+
   var h = Number(m[1]);
   var mi = Number(m[2]);
   if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) return '';
@@ -1779,25 +1821,23 @@ function cleanDate_(value) {
   var s = normalizeText_(value);
   var m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return '';
+
   var y = Number(m[1]);
   var mo = Number(m[2]);
   var d = Number(m[3]);
   if (!(y >= 1970 && y <= 2200) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return '';
+
   var check = new Date(Date.UTC(y, mo - 1, d));
   if (isNaN(check.getTime()) || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return '';
   return s;
 }
-
-
-/* ==========================================================================
- * 작은 도우미들
- * ========================================================================== */
 
 /** "data:image/jpeg;base64,AAAA..." → "AAAA..." (이미 순수 base64면 공백만 제거) */
 function stripDataUrl_(value) {
   if (value === undefined || value === null) return '';
   var s = String(value);
   if (!s) return '';
+
   var comma = s.indexOf(',');
   if (s.indexOf('data:') === 0 && comma >= 0) {
     return s.substring(comma + 1).replace(/\s/g, '');
