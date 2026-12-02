@@ -763,12 +763,12 @@
   <div class="rule-double" aria-hidden="true"></div>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="보기 전환">
-    <button type="button" class="tab is-on" id="tabPlanner" role="tab" aria-selected="true" aria-controls="panePlanner">플래너<span class="tab-sub">일정·할일</span></button>
-    <button type="button" class="tab" id="tabJournal" role="tab" aria-selected="false" aria-controls="paneJournal">저널<span class="tab-count" id="tabJournalCount"></span></button>
+    <button type="button" class="tab is-on" id="tabJournal" role="tab" aria-selected="true" aria-controls="paneJournal">저널<span class="tab-count" id="tabJournalCount"></span></button>
+    <button type="button" class="tab" id="tabPlanner" role="tab" aria-selected="false" aria-controls="panePlanner">플래너<span class="tab-sub">일정·할일</span></button>
   </nav>
 
   <div class="panes">
-    <section class="pane is-on" id="panePlanner" role="tabpanel" aria-labelledby="tabPlanner">
+    <section class="pane" id="panePlanner" role="tabpanel" aria-labelledby="tabPlanner">
       <div class="card">
         <div class="card-head">
           <h2>스케줄</h2>
@@ -799,7 +799,7 @@
       </div>
     </section>
 
-    <section class="pane" id="paneJournal" role="tabpanel" aria-labelledby="tabJournal">
+    <section class="pane is-on" id="paneJournal" role="tabpanel" aria-labelledby="tabJournal">
       <div class="eyebrow">
         <span class="eyebrow-title">저널</span>
         <span class="card-note">오늘 문서에 쌓여요</span>
@@ -3042,7 +3042,7 @@
     renderThumbs();
     renderVoice();
     updateDrawButtons();
-    setTab('planner');
+    setTab('journal');
     renderPlanner();
     bind();
     loadStatus();
