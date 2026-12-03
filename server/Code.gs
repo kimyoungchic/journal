@@ -14,6 +14,7 @@
  *     종이 배경(#FFFDF9) · 넉넉한 여백 · 상단 날짜 헤더 · 시간 소제목 · 은은한 구분선
  * · 문서 맨 위 "오늘의 스케줄 & 할일" 섹션은 앱과 제자리에서 같이 갱신됩니다.
  *     스케줄 ← 구글 캘린더(오늘) 에서 읽어 채우고, 그 줄이 곧 백업이 됩니다.
+ *              기본 캘린더 + 업무 캘린더를 함께 읽고, 업무 일정은 `[업무] 일정` 처럼 구분해 적습니다.
  *     할일   ← 앱에서 추가·체크하면 `[ ] A 할일` / `[v] A 할일 (09:25 완료)` 로 다시 씁니다.
  *     문서에서 직접 [ ] → [v] 로 고친 경우, 다음 동기화 때 감지 시각을 붙여 반영합니다.
  *   그 아래 "저널 기록" 은 기존처럼 시간순으로 계속 쌓입니다.
@@ -33,6 +34,17 @@ var MEDIA_FOLDER_NAME = 'media';
 var TIMEZONE = 'Asia/Seoul';
 /** 앱 안내 페이지에 표시할 GitHub Pages 주소 */
 var PAGES_URL = 'https://kimyoungchic.github.io/journal/';
+
+/* ---------- 캘린더 ---------- */
+/**
+ * 업무 캘린더 — 기본 캘린더와 함께 읽어, 일정표에 `업무` 로 구분해 표시합니다.
+ * (가족 등 다른 보조 캘린더는 읽지 않습니다)
+ */
+var WORK_CALENDAR_ID = '69qjaj6j93ujo6k153u6vm1osk@group.calendar.google.com';
+/** 업무 일정을 알아보는 이름표 */
+var WORK_TAG = '업무';
+/** 문서의 업무 일정 줄 앞에 붙는 글자 — 쓸 때와 읽을 때 같은 글자를 씁니다. */
+var WORK_TAG_PREFIX = '[' + WORK_TAG + '] ';
 
 /* ---------- 저장 한도 ---------- */
 /** 문서에 넣을 사진의 최대 가로 폭(pt) — PC A4 문서에서도 페이지를 덮지 않도록 */
@@ -109,10 +121,21 @@ function authorize() {
   var rootName = DriveApp.getRootFolder().getName();
   var calendarName = CalendarApp.getDefaultCalendar().getName();
 
+  // 업무 캘린더도 한 번 건드려, 함께 쓰는 권한이 이 스크립트에 있는지 확인합니다.
+  // (없거나 접근할 수 없어도 authorize 자체는 실패하지 않습니다)
+  var workName = '(업무 캘린더를 찾지 못했어요)';
+  try {
+    var workCalendar = CalendarApp.getCalendarById(WORK_CALENDAR_ID);
+    if (workCalendar) workName = workCalendar.getName();
+  } catch (eWork) {
+    workName = '(업무 캘린더 접근 확인 필요)';
+  }
+
   Logger.log('드라이브 최상위 폴더: ' + rootName);
   Logger.log('기본 캘린더: ' + calendarName);
+  Logger.log('업무 캘린더: ' + workName);
 
-  return '권한 확인 완료 — 드라이브 "' + rootName + '" · 캘린더 "' + calendarName + '"';
+  return '권한 확인 완료 — 드라이브 "' + rootName + '" · 캘린더 "' + calendarName + '" · 업무 "' + workName + '"';
 }
 
 
@@ -1144,7 +1167,8 @@ function mergePlanner_(dateStr, block, cal, nowHHmm) {
     todos: [],
     schedule: [],
     scheduleSource: 'calendar',
-    calendarOk: !!(cal && cal.ok),
+    // 기본 캘린더를 읽지 못했으면(partial) 문서의 백업 줄을 그대로 씁니다.
+    calendarOk: !!(cal && cal.ok && !cal.partial),
     calendarError: (cal && cal.error) || '',
     changed: false,
     hasBlock: !!(block && block.found),
@@ -1210,14 +1234,21 @@ function publicPlanner_(planner, nowHHmm) {
 /**
  * 오늘 캘린더 일정 중 '시간이 있는 일정'만 뽑습니다.
  *
- * 캘린더를 읽지 못하는 경우를 모두 구분해 돌려줍니다.
- *   · 캘린더 서비스가 없는 경우
- *   · 날짜를 읽지 못한 경우
- *   · 기본 캘린더가 없는 경우 (null)
- *   · 권한이 없거나 일시 오류가 난 경우
+ * 두 캘린더를 함께 읽어 시간순으로 합칩니다.
+ *   · 기본 캘린더 (CalendarApp.getDefaultCalendar())   → isWork: false
+ *   · 업무 캘린더 (WORK_CALENDAR_ID)                    → isWork: true
+ * 그 밖의 보조 캘린더(가족 등)는 읽지 않습니다.
+ *
+ * 읽지 못하는 경우를 구분해 돌려줍니다.
+ *   · 캘린더 서비스가 없는 경우 / 날짜를 읽지 못한 경우  → calendarFailure_
+ *   · 업무 캘린더가 없거나 접근할 수 없는 경우           → 기본 캘린더만으로 정상 동작
+ *   · 기본 캘린더만 읽지 못한 경우                      → ok:true · partial:true
+ *     (업무 일정은 돌려주되, 문서에 적혀 있던 기본 캘린더 일정 백업을 지우지 않도록
+ *      플래너는 캘린더 대신 문서의 백업 줄을 씁니다)
+ *   · 둘 다 읽지 못한 경우                              → calendarFailure_
  * 이때 error 에는 앱 화면에 그대로 보여 줄 수 있는 사유가 담깁니다.
  *
- * @return {{ok: boolean, events: Array, total: number, error: string}}
+ * @return {{ok: boolean, events: Array, total: number, error: string, partial: boolean}}
  */
 function readCalendarEvents_(dateStr) {
   if (typeof CalendarApp === 'undefined') {
@@ -1230,26 +1261,68 @@ function readCalendarEvents_(dateStr) {
   }
   var dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
 
-  // 1) 기본 캘린더 — 권한이 없으면 여기서 오류가 나거나 null 이 옵니다.
-  var calendar = null;
-  try {
-    calendar = CalendarApp.getDefaultCalendar();
-  } catch (eCal) {
-    return calendarFailure_(calendarErrorText_(eCal));
-  }
-  if (!calendar) {
-    return calendarFailure_('기본 캘린더를 찾지 못했어요. 구글 캘린더에 로그인되어 있는지 확인해 주세요.');
-  }
-
-  // 2) 오늘 일정
-  var list = [];
-  try {
-    list = calendar.getEvents(dayStart, dayEnd) || [];
-  } catch (eList) {
-    return calendarFailure_(calendarErrorText_(eList));
-  }
-
   var events = [];
+  var readOk = false;
+  var primaryOk = false;
+  var errorText = '';
+
+  // 1) 기본 캘린더 — 권한이 없으면 여기서 오류가 나거나 null 이 옵니다.
+  var primary = null;
+  try {
+    primary = CalendarApp.getDefaultCalendar();
+  } catch (eCal) {
+    errorText = calendarErrorText_(eCal);
+  }
+  if (!primary) {
+    if (!errorText) errorText = '기본 캘린더를 찾지 못했어요. 구글 캘린더에 로그인되어 있는지 확인해 주세요.';
+  } else {
+    try {
+      collectCalendarEvents_(events, primary.getEvents(dayStart, dayEnd) || [], false);
+      readOk = true;
+      primaryOk = true;
+    } catch (eList) {
+      errorText = calendarErrorText_(eList);
+    }
+  }
+
+  // 2) 업무 캘린더 — 없거나(null) 접근할 수 없어도 기본 캘린더 결과만으로 계속합니다.
+  var work = null;
+  try {
+    if (typeof CalendarApp.getCalendarById === 'function') {
+      work = CalendarApp.getCalendarById(WORK_CALENDAR_ID);
+    }
+  } catch (eWork) {
+    work = null;
+  }
+  if (work) {
+    try {
+      collectCalendarEvents_(events, work.getEvents(dayStart, dayEnd) || [], true);
+      readOk = true;
+    } catch (eWorkList) {
+      if (!readOk) errorText = calendarErrorText_(eWorkList);
+    }
+  }
+
+  // 둘 다 읽지 못했을 때만 실패로 돌려줍니다.
+  if (!readOk) return calendarFailure_(errorText || '캘린더를 읽지 못했어요.');
+
+  events.sort(compareSchedule_);
+
+  return {
+    ok: true,
+    events: events.slice(0, MAX_SCHEDULE_ITEMS),
+    total: events.length,
+    error: primaryOk ? '' : errorText,
+    partial: !primaryOk
+  };
+}
+
+/**
+ * 캘린더에서 받은 일정 목록을 플래너 모양으로 옮겨 담습니다.
+ * 업무 캘린더에서 읽은 일정은 isWork: true 로 표시합니다.
+ * (제목에 이미 [업무] 를 적어 둔 일정도 업무 일정으로 보고, 이름표는 한 번만 붙입니다)
+ */
+function collectCalendarEvents_(out, list, isWork) {
   for (var i = 0; i < list.length; i++) {
     var ev = list[i];
     var declined = false;
@@ -1260,8 +1333,15 @@ function readCalendarEvents_(dateStr) {
     } catch (eStatus) { declined = false; }
     if (declined) continue;
 
-    var item = { time: '종일', title: '', location: '' };
+    var item = { time: '종일', title: '', location: '', isWork: !!isWork, calendar: isWork ? 'work' : 'primary' };
     try { item.title = String(ev.getTitle() || '').trim(); } catch (e1) { item.title = ''; }
+
+    var tagged = splitWorkTag_(item.title);
+    if (tagged.isWork) {
+      item.isWork = true;
+      item.calendar = 'work';
+      item.title = tagged.title;
+    }
     if (!item.title) item.title = '(제목 없음)';
 
     var allDay = false;
@@ -1270,17 +1350,13 @@ function readCalendarEvents_(dateStr) {
       try { item.time = Utilities.formatDate(ev.getStartTime(), TIMEZONE, 'HH:mm'); } catch (e3) { item.time = '종일'; }
     }
     try { item.location = String(ev.getLocation() || '').trim(); } catch (e4) { item.location = ''; }
-    events.push(item);
+    out.push(item);
   }
-
-  events.sort(compareSchedule_);
-
-  return { ok: true, events: events.slice(0, MAX_SCHEDULE_ITEMS), total: events.length, error: '' };
 }
 
 /** 캘린더를 읽지 못했을 때의 응답 */
 function calendarFailure_(message) {
-  return { ok: false, events: [], total: 0, error: message || '캘린더를 읽지 못했어요.' };
+  return { ok: false, events: [], total: 0, error: message || '캘린더를 읽지 못했어요.', partial: false };
 }
 
 /**
@@ -1522,13 +1598,15 @@ function parseTodoLine_(line) {
   return { priority: priority, text: rest, done: done, doneAt: doneAt };
 }
 
-/** 스케줄 한 줄 → `15:00  제목 (장소)` */
+/** 스케줄 한 줄 → `15:00  제목 (장소)` / 업무 일정은 `10:00  [업무] 제목 (장소)` */
 function scheduleLine_(event) {
   var time = String((event && event.time) || '').replace(/^\s+|\s+$/g, '') || '종일';
-  var title = String((event && event.title) || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '') || '(제목 없음)';
+  var parts = splitWorkTag_(String((event && event.title) || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''));
+  var isWork = !!(event && event.isWork) || parts.isWork;
+  var title = parts.title || '(제목 없음)';
   var location = String((event && event.location) || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
 
-  var line = time + '  ' + title;
+  var line = time + '  ' + (isWork ? WORK_TAG_PREFIX : '') + title;
   if (location) line += ' (' + location + ')';
   return line;
 }
@@ -1540,16 +1618,36 @@ function parseScheduleLine_(line) {
   if (!m) return null;
 
   var time = (m[1] === '종일') ? '종일' : padTime_(m[1]);
-  var title = String(m[2] || '').replace(/^\s+|\s+$/g, '');
+  var rest = String(m[2] || '').replace(/^\s+|\s+$/g, '');
 
   var location = '';
-  var lm = title.match(/\s*\(([^()]*)\)\s*$/);
+  var lm = rest.match(/\s*\(([^()]*)\)\s*$/);
   if (lm) {
     location = String(lm[1] || '').replace(/^\s+|\s+$/g, '');
-    title = title.substring(0, title.length - lm[0].length).replace(/^\s+|\s+$/g, '');
+    rest = rest.substring(0, rest.length - lm[0].length).replace(/^\s+|\s+$/g, '');
   }
-  if (!title) return null;
-  return { time: time, title: title, location: location };
+
+  // 앞에 붙은 [업무] 이름표는 떼어 내고 업무 일정으로 표시합니다. (다시 쓸 때 접두사가 겹치지 않음)
+  var parts = splitWorkTag_(rest);
+  if (!parts.title) return null;
+  return {
+    time: time,
+    title: parts.title,
+    location: location,
+    isWork: parts.isWork,
+    calendar: parts.isWork ? 'work' : 'primary'
+  };
+}
+
+/**
+ * 제목 앞의 [업무] 이름표를 떼어 내고, 업무 일정인지 함께 알려 줍니다.
+ * @return {{isWork: boolean, title: string}}
+ */
+function splitWorkTag_(title) {
+  var s = String(title === undefined || title === null ? '' : title);
+  var m = s.match(/^\s*\[\s*업무\s*\]\s*([\s\S]*)$/);
+  if (!m) return { isWork: false, title: s.replace(/^\s+|\s+$/g, '') };
+  return { isWork: true, title: String(m[1] || '').replace(/^\s+|\s+$/g, '') };
 }
 
 /** 아직 안 한 할일을 먼저, 끝난 할일을 뒤에 (각각 적은 순서 그대로) */
@@ -1575,6 +1673,7 @@ function sameSchedule_(a, b) {
     var x = left[i] || {};
     var y = right[i] || {};
     if (String(x.time || '') !== String(y.time || '')) return false;
+    if (!!x.isWork !== !!y.isWork) return false;
     if (String(x.title || '') !== String(y.title || '')) return false;
     if (String(x.location || '') !== String(y.location || '')) return false;
   }

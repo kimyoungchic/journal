@@ -615,6 +615,21 @@
   .sched-body { min-width: 0; }
   .sched-title { display: block; font-size: 13px; line-height: 1.45; word-break: break-word; }
   .sched-loc { display: block; margin-top: 1px; font-size: 11px; color: var(--sub); }
+  /* 업무 캘린더 일정 — 종이 수첩 톤에 맞춘 작은 남색 이름표로 기본 일정과 구분 */
+  .sched-badge {
+    display: inline-block;
+    margin-right: 5px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #3e4a63;
+    color: #f7f3ea;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    line-height: 1.5;
+    vertical-align: 1px;
+    white-space: nowrap;
+  }
 
   .todo-item {
     display: flex; align-items: center; gap: 8px;
@@ -2594,7 +2609,16 @@
       return { priority: normalizePrio(t.priority), text: String(t.text || ''), done: !!t.done, doneAt: t.doneAt || '' };
     });
     state.planner.schedule = (data.schedule || []).map(function (ev) {
-      return { time: ev.time || '종일', title: ev.title || '', location: ev.location || '' };
+      // 업무 캘린더 일정은 isWork 로 표시하고, 제목에 붙은 [업무] 는 떼어 냅니다. (배지로 대신)
+      var title = String((ev && ev.title) || '');
+      var isWork = !!(ev && ev.isWork) || /^\[\s*업무\s*\]/.test(title);
+      title = title.replace(/^\[\s*업무\s*\]\s*/, '');
+      return {
+        time: (ev && ev.time) || '종일',
+        title: title,
+        location: (ev && ev.location) || '',
+        isWork: isWork
+      };
     });
     state.planner.scheduleSource = data.scheduleSource || '';
     state.planner.calendarOk = !!data.calendarOk;
@@ -2676,7 +2700,7 @@
     for (i = 0; i < items.length; i++) {
       var ev = items[i];
       var li = document.createElement('li');
-      li.className = 'sched-item';
+      li.className = 'sched-item' + (ev.isWork ? ' is-work' : '');
 
       var time = document.createElement('span');
       time.className = 'sched-time';
@@ -2687,7 +2711,13 @@
       body.className = 'sched-body';
       var title = document.createElement('span');
       title.className = 'sched-title';
-      title.textContent = ev.title || '(제목 없음)';
+      if (ev.isWork) {
+        var badge = document.createElement('span');
+        badge.className = 'sched-badge';
+        badge.textContent = '업무';
+        body.appendChild(badge);
+      }
+      title.textContent = String(ev.title || '').replace(/^\[\s*업무\s*\]\s*/, '') || '(제목 없음)';
       body.appendChild(title);
       if (ev.location) {
         var loc = document.createElement('span');
