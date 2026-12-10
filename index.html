@@ -954,7 +954,9 @@
     <p class="modal-lead">기록은 내 구글 드라이브에 쌓입니다. Apps Script 웹앱 주소(<b>/exec</b>)를 한 번만 넣어 주세요.</p>
     <label class="field-label" for="scriptUrlInput">Apps Script 웹앱 주소</label>
     <input class="field-input" id="scriptUrlInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
-    <p class="field-note" id="settingsNote">주소는 이 기기 브라우저에만 저장되고, 공개 페이지에는 올라가지 않아요.</p>
+    <label class="field-label" for="googleEmailInput">구글 계정 이메일 (선택)</label>
+    <input class="field-input" id="googleEmailInput" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="오늘 문서를 열 계정">
+    <p class="field-note" id="settingsNote">주소와 이메일은 이 기기 브라우저에만 저장되고, 공개 페이지에는 올라가지 않아요. 이메일을 넣으면 오늘 문서를 열 때 계정 선택을 건너뜁니다.</p>
     <div class="modal-actions">
       <button type="button" class="mini ghost" id="settingsClose">닫기</button>
       <button type="button" class="mini" id="settingsTest">연결 확인</button>
@@ -987,6 +989,7 @@
   var PEN_THICK = 4.2;
 
   var SCRIPT_URL_KEY = 'journal.scriptUrl.v1';  // Apps Script 웹앱 주소는 이 브라우저에만 저장
+  var GOOGLE_EMAIL_KEY = 'journal.googleEmail.v1'; // 오늘 문서를 열 계정도 이 브라우저에만 저장
   var PLANNER_KEY = 'journal.planner.v1';       // 오늘 할일 사본(서버가 없을 때도 이 기기에서 보이게)
   var MAX_RECORD_SECONDS = 600;   // 원터치 녹음 최대 10분
   var REQUEST_TIMEOUT = 60000;    // 저장 요청 제한 시간(ms)
@@ -1052,6 +1055,7 @@
     foot: $('foot'),
     settingsModal: $('settingsModal'),
     scriptUrlInput: $('scriptUrlInput'),
+    googleEmailInput: $('googleEmailInput'),
     settingsNote: $('settingsNote'),
     settingsClose: $('settingsClose'),
     settingsTest: $('settingsTest'),
@@ -1292,10 +1296,19 @@
 
   /* ==================== 화면 표시 ==================== */
 
+  function docLinkForBrowser(url) {
+    // 구글 계정이 여러 개 로그인돼 있으면 문서 링크를 열 때마다 계정 선택이 뜹니다.
+    // 설정에 넣은 계정(이 기기에만 저장)으로 바로 열리도록 주소에 계정을 붙입니다.
+    var email = storageGet(GOOGLE_EMAIL_KEY).trim();
+    var m = String(url || '').match(/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([^/?#]+)/);
+    if (m && email) return 'https://docs.google.com/document/d/' + m[1] + '/edit?authuser=' + encodeURIComponent(email);
+    return url || '';
+  }
+
   function showDocLink(url) {
     // 오늘 문서가 아직 없어도 버튼은 항상 보여 줍니다. (누르면 서버가 만들어 줍니다)
-    state.docUrl = url || '';
-    els.openDocBtn.href = url || '#';
+    state.docUrl = docLinkForBrowser(url);
+    els.openDocBtn.href = state.docUrl || '#';
     els.openDocBtn.hidden = false;
   }
 
@@ -1313,8 +1326,8 @@
         throw new Error((res && res.error) || '오늘 문서를 열지 못했어요.');
       }
       showDocLink(res.docUrl);
-      if (win) win.location.href = res.docUrl;
-      else window.open(res.docUrl, '_blank', 'noopener');
+      if (win) win.location.href = state.docUrl;
+      else window.open(state.docUrl, '_blank', 'noopener');
     }).catch(function (err) {
       if (win) { try { win.close(); } catch (e) { /* 무시 */ } }
       toast('오늘 문서를 열지 못했어요. 새 Code.gs를 배포했는지 확인해 주세요.');
@@ -2405,7 +2418,7 @@
 
   /* ==================== 설정 (Apps Script 주소) ==================== */
 
-  var SETTINGS_HINT = '주소는 이 기기 브라우저에만 저장되고, 공개 페이지에는 올라가지 않아요.';
+  var SETTINGS_HINT = '주소와 이메일은 이 기기 브라우저에만 저장되고, 공개 페이지에는 올라가지 않아요. 이메일을 넣으면 오늘 문서를 열 때 계정 선택을 건너뜁니다.';
 
   function setSettingsNote(text, kind) {
     els.settingsNote.textContent = text || SETTINGS_HINT;
@@ -2417,6 +2430,7 @@
   function openSettings(message) {
     closeToolMenu(false);
     els.scriptUrlInput.value = getScriptUrl();
+    els.googleEmailInput.value = storageGet(GOOGLE_EMAIL_KEY);
     setSettingsNote(message || '');
     els.settingsModal.hidden = false;
     try { els.scriptUrlInput.focus(); } catch (e) { /* 무시 */ }
@@ -2436,10 +2450,16 @@
       setSettingsNote('주소가 조금 달라요. https://script.google.com/macros/s/…/exec 형태로 넣어 주세요.', 'bad');
       return;
     }
-    if (!storageSet(SCRIPT_URL_KEY, url)) {
-      setSettingsNote('이 브라우저에 주소를 저장하지 못했어요. 시크릿 모드에서는 저장이 막힐 수 있어요.', 'bad');
+    var email = String(els.googleEmailInput.value || '').trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      setSettingsNote('이메일 모양이 조금 달라요. 비워 두면 계정 선택이 그대로 나옵니다.', 'bad');
       return;
     }
+    if (!storageSet(SCRIPT_URL_KEY, url) || !storageSet(GOOGLE_EMAIL_KEY, email)) {
+      setSettingsNote('이 브라우저에 저장하지 못했어요. 시크릿 모드에서는 저장이 막힐 수 있어요.', 'bad');
+      return;
+    }
+    if (state.docUrl) showDocLink(state.docUrl);
     closeSettings();
     toast('저장할 곳을 연결했어요.');
     loadStatus();
