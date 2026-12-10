@@ -353,7 +353,7 @@ function getTodayStatus() {
       dateStr: dateStr,
       weekday: weekdayKo_(dateStr),
       docUrl: docUrl,
-      entryCount: entries.length,
+      entryCount: entries.totalCount || entries.length,
       entries: entries,
       planner: planner,
       capabilities: { planner: true, schedule: true, day: true, todoTime: true },
@@ -440,8 +440,10 @@ function readEntries_(doc) {
     if (t.length > 160) entries[j].text = t.substring(0, 160) + '…';
   }
 
-  // 최신 RECENT_ENTRY_LIMIT 개만, 최신이 앞으로
-  return entries.slice(Math.max(0, entries.length - RECENT_ENTRY_LIMIT)).reverse();
+  // 최신 RECENT_ENTRY_LIMIT 개만, 최신이 앞으로 (전체 개수는 따로 보관)
+  var recent = entries.slice(Math.max(0, entries.length - RECENT_ENTRY_LIMIT)).reverse();
+  recent.totalCount = entries.length;
+  return recent;
 }
 
 /** 단락 안에 들어 있는 사진 수 */
@@ -1848,7 +1850,7 @@ function getDayEntries(payload) {
       dateStr: dateStr,
       weekday: weekdayKo_(dateStr),
       docUrl: doc ? doc.getUrl() : '',
-      entryCount: entries.length,
+      entryCount: entries.totalCount || entries.length,
       entries: entries,
       error: ''
     };
