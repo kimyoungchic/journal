@@ -70,4 +70,4 @@ jobs:
             echo "::error::새 버전 번호를 확인하지 못했습니다."
             exit 1
           fi
-          clasp redeploy "$CLASP_DEPLOYMENT_ID" "$version" "GitHub ${GITHUB_SHA::7}"
+          clasp update-deployment "$CLASP_DEPLOYMENT_ID" "$version" "GitHub ${GITHUB_SHA::7}"
