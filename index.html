@@ -1301,9 +1301,12 @@
     // 설정에 넣은 계정(이 기기에만 저장)으로 바로 열리도록 주소에 계정을 붙입니다.
     var email = storageGet(GOOGLE_EMAIL_KEY).trim();
     var m = String(url || '').match(/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([^/?#]+)/);
-    // 휴대폰에서는 authuser에 이메일을 넣어도 계정 선택이 뜨는 경우가 있어,
-    // 첫 번째 계정(u/0)으로 바로 열리게 합니다.
-    if (m && email) return 'https://docs.google.com/document/u/0/d/' + m[1] + '/edit?authuser=0';
+    // 휴대폰에서는 authuser만으로 계정 선택이 뜨는 경우가 있어,
+    // 계정을 지정한 AccountChooser 주소로 바로 열리게 합니다.
+    if (m && email) {
+      var docUrl = 'https://docs.google.com/document/u/0/d/' + m[1] + '/edit';
+      return 'https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(docUrl) + '&Email=' + encodeURIComponent(email);
+    }
     return url || '';
   }
 
