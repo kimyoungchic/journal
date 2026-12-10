@@ -1,0 +1,73 @@
+# server/ 코드가 main에 올라오면 구글 스크립트에 자동으로 올리고 배포합니다.
+# 필요한 GitHub Secrets:
+#   CLASPRC_JSON       - PC에서 clasp login 후 생긴 ~/.clasprc.json 내용 전체
+#   CLASP_SCRIPT_ID    - Apps Script 프로젝트 설정의 스크립트 ID
+#   CLASP_DEPLOYMENT_ID - 웹앱 주소 /macros/s/<배포 ID>/exec 의 배포 ID
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.github/workflows/deploy-server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 비밀 설정 확인
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+          CLASP_DEPLOYMENT_ID: ${{ secrets.CLASP_DEPLOYMENT_ID }}
+        run: |
+          missing=""
+          [ -z "$CLASPRC_JSON" ] && missing="$missing CLASPRC_JSON"
+          [ -z "$CLASP_SCRIPT_ID" ] && missing="$missing CLASP_SCRIPT_ID"
+          [ -z "$CLASP_DEPLOYMENT_ID" ] && missing="$missing CLASP_DEPLOYMENT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::GitHub Secrets가 아직 없습니다:$missing"
+            exit 1
+          fi
+
+      - name: clasp 설치
+        run: npm install -g @google/clasp
+
+      - name: clasp 로그인 정보와 프로젝트 연결
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          CLASP_SCRIPT_ID: ${{ secrets.CLASP_SCRIPT_ID }}
+        run: |
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          cat > .clasp.json <<EOF
+          {"scriptId":"$CLASP_SCRIPT_ID","rootDir":"server"}
+          EOF
+
+      - name: 구글 스크립트에 코드 올리기
+        run: clasp push --force
+
+      - name: 새 버전으로 배포하기 (웹앱 주소 유지)
+        env:
+          CLASP_DEPLOYMENT_ID: ${{ secrets.CLASP_DEPLOYMENT_ID }}
+        run: |
+          version_output=$(clasp version "GitHub ${GITHUB_SHA::7}")
+          echo "$version_output"
+          version=$(printf '%s' "$version_output" | grep -oE '[0-9]+' | tail -1)
+          if [ -z "$version" ]; then
+            echo "::error::새 버전 번호를 확인하지 못했습니다."
+            exit 1
+          fi
+          clasp redeploy "$CLASP_DEPLOYMENT_ID" "$version" "GitHub ${GITHUB_SHA::7}"
