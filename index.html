@@ -1101,6 +1101,8 @@
     },
     plannerChain: null,   // 할일 요청을 순서대로 보내기 위한 줄
     plannerPending: 0,    // 서버에 보내는 중인 할일 요청 수
+    plannerRefreshing: false, // 자동 새로고침이 겹쳐 두 번 나가지 않도록
+    plannerRefreshAt: 0,  // 마지막으로 플래너를 맞춘 시각 (자동 새로고침 간격 제한)
     tab: 'planner',
     yday: { loaded: false, open: false, dateStr: '', entries: [], unsupported: false },
     draw: {           // 그리기 패드
@@ -2645,6 +2647,7 @@
     state.planner.calendarError = String(data.calendarError || '');
     state.planner.syncedAt = data.updatedAt || data.serverTime || '';
     if (mode) state.planner.mode = mode;
+    if (state.planner.mode === 'server') state.plannerRefreshAt = Date.now();
     if (data.docUrl) showDocLink(data.docUrl);
     renderPlanner();
   }
@@ -2926,11 +2929,15 @@
   }
 
   function refreshPlanner(silent) {
-    if (state.plannerPending > 0) return;   // 방금 누른 체크 결과를 덮어쓰지 않도록
+    if (state.plannerPending > 0 || state.plannerRefreshing) return;   // 겹친 요청은 하나로
     if (state.planner.mode !== 'server') {
       if (!silent) toast('새 Code.gs를 배포하면 구글 문서와 맞출 수 있어요.');
       return;
     }
+    // 자동 새로고침은 1분에 한 번까지만 (수동 ↻ 버튼은 언제나 실행)
+    if (silent && Date.now() - state.plannerRefreshAt < 60000) return;
+    state.plannerRefreshing = true;
+    state.plannerRefreshAt = Date.now();
     apiPost('planner').then(function (res) {
       if (res && res.ok && res.planner) {
         applyPlanner(res.planner, 'server');
@@ -2945,6 +2952,8 @@
       if (!silent) toast((res && res.error) || '플래너를 맞추지 못했어요.');
     }).catch(function (err) {
       if (!silent) toast('플래너를 불러오지 못했어요: ' + errText(err));
+    }).then(function () {
+      state.plannerRefreshing = false;
     });
   }
 
