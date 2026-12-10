@@ -208,12 +208,15 @@ function doPost(e) {
     if (action === 'day' || action === 'getday' || action === 'dayentries') {
       return jsonOutput_(getDayEntries(payload));
     }
+    if (action === 'todaydoc' || action === 'opentodaydoc') {
+      return jsonOutput_(getTodayDocUrl());
+    }
     if (action === 'help') {
       return jsonOutput_({
         ok: true,
         service: '저널',
         version: 2,
-        actions: ['status', 'save', 'planner', 'todoAdd', 'todoToggle', 'todoDelete', 'day'],
+        actions: ['status', 'save', 'planner', 'todoAdd', 'todoToggle', 'todoDelete', 'day', 'todayDoc'],
         message: 'POST 로 {action, text, images, audio} 를 보내 주세요.'
       });
     }
@@ -1830,6 +1833,30 @@ function updatePlannerWithDoc_(mutateFn) {
     return { ok: true, planner: out, docUrl: docUrl, error: '' };
   } catch (err) {
     return { ok: false, planner: null, docUrl: '', error: errorMessage_(err) };
+  } finally {
+    try { lock.releaseLock(); } catch (eRel) { /* 이미 풀렸으면 무시 */ }
+  }
+}
+
+/**
+ * 오늘 문서 주소를 돌려줍니다. 문서가 아직 없으면 만들어서 돌려줍니다.
+ * (앱의 "오늘 문서" 버튼용 — 기록을 쓰기 전에도 문서를 바로 열 수 있게)
+ */
+function getTodayDocUrl() {
+  var lock = LockService.getUserLock();
+  var locked = false;
+  try { locked = lock.tryLock(30000); } catch (eLock) { locked = false; }
+  if (!locked) {
+    return { ok: false, docUrl: '', error: '다른 작업이 진행 중이에요. 잠시 뒤 다시 시도해 주세요.' };
+  }
+  try {
+    var dateStr = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
+    var doc = ensureTodayDoc_(dateStr);
+    var docUrl = doc ? doc.getUrl() : '';
+    try { if (doc) doc.saveAndClose(); } catch (eSave) { /* 무시 */ }
+    return { ok: !!docUrl, dateStr: dateStr, docUrl: docUrl, error: docUrl ? '' : '오늘 문서를 만들지 못했어요.' };
+  } catch (err) {
+    return { ok: false, docUrl: '', error: errorMessage_(err) };
   } finally {
     try { lock.releaseLock(); } catch (eRel) { /* 이미 풀렸으면 무시 */ }
   }

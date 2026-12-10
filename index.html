@@ -769,7 +769,7 @@
       <div class="date-sub"><span id="weekdayLabel"></span><span class="sep">·</span><span class="note">오늘의 수첩</span></div>
     </div>
     <div class="top-actions">
-      <a class="chip" id="openDocBtn" href="#" target="_blank" rel="noopener" hidden>오늘 문서 ↗</a>
+      <a class="chip" id="openDocBtn" href="#" target="_blank" rel="noopener">오늘 문서 ↗</a>
       <button type="button" class="gear" id="settingsBtn" title="저장할 곳 연결" aria-label="설정">
         <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a1.95 1.95 0 1 1-2.76 2.76l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.46V21a1.95 1.95 0 1 1-3.9 0v-.1a1.6 1.6 0 0 0-1.05-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a1.95 1.95 0 1 1-2.76-2.76l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.46-.97H3a1.95 1.95 0 1 1 0-3.9h.1a1.6 1.6 0 0 0 1.46-1.05 1.6 1.6 0 0 0-.32-1.77l-.06-.06a1.95 1.95 0 1 1 2.76-2.76l.06.06A1.6 1.6 0 0 0 8.77 4.6h.08A1.6 1.6 0 0 0 9.82 3.1V3a1.95 1.95 0 1 1 3.9 0v.1a1.6 1.6 0 0 0 .97 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a1.95 1.95 0 1 1 2.76 2.76l-.06.06a1.6 1.6 0 0 0-.32 1.77v.08a1.6 1.6 0 0 0 1.46.97H21a1.95 1.95 0 1 1 0 3.9h-.1a1.6 1.6 0 0 0-1.5.94Z"/></svg></span>
       </button>
@@ -1291,13 +1291,32 @@
   /* ==================== 화면 표시 ==================== */
 
   function showDocLink(url) {
-    if (!url) {
-      els.openDocBtn.hidden = true;
+    // 오늘 문서가 아직 없어도 버튼은 항상 보여 줍니다. (누르면 서버가 만들어 줍니다)
+    state.docUrl = url || '';
+    els.openDocBtn.href = url || '#';
+    els.openDocBtn.hidden = false;
+  }
+
+  function openTodayDoc(ev) {
+    if (state.docUrl) return; // 주소가 있으면 링크가 그대로 엽니다
+    if (ev) ev.preventDefault();
+    if (!hasServer()) {
+      toast('먼저 저장할 곳을 연결해 주세요.');
+      openSettings('');
       return;
     }
-    state.docUrl = url;
-    els.openDocBtn.href = url;
-    els.openDocBtn.hidden = false;
+    var win = window.open('about:blank', '_blank');
+    apiPost('todayDoc', {}).then(function (res) {
+      if (!res || !res.ok || !res.docUrl) {
+        throw new Error((res && res.error) || '오늘 문서를 열지 못했어요.');
+      }
+      showDocLink(res.docUrl);
+      if (win) win.location.href = res.docUrl;
+      else window.open(res.docUrl, '_blank', 'noopener');
+    }).catch(function (err) {
+      if (win) { try { win.close(); } catch (e) { /* 무시 */ } }
+      toast('오늘 문서를 열지 못했어요. 새 Code.gs를 배포했는지 확인해 주세요.');
+    });
   }
 
   function updateCharCount() {
@@ -2510,6 +2529,7 @@
     els.recStop.addEventListener('click', stopRecording);
     els.recCancel.addEventListener('click', cancelRecording);
 
+    els.openDocBtn.addEventListener('click', openTodayDoc);
     els.settingsBtn.addEventListener('click', function () { openSettings(''); });
     els.settingsClose.addEventListener('click', closeSettings);
     els.settingsSave.addEventListener('click', saveSettings);
