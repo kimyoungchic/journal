@@ -1850,8 +1850,13 @@ function getTodayDocUrl() {
     return { ok: false, docUrl: '', error: '다른 작업이 진행 중이에요. 잠시 뒤 다시 시도해 주세요.' };
   }
   try {
-    var dateStr = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
+    var now = new Date();
+    var dateStr = Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
     var doc = ensureTodayDoc_(dateStr);
+    // 문서만 만들고 열면 스케줄·할일 섹션이 비어 보이므로, 열기 전에 플래너를 채웁니다.
+    if (doc) {
+      try { syncPlannerForDoc_(doc, dateStr, Utilities.formatDate(now, TIMEZONE, 'HH:mm'), false); } catch (eSync) { /* 무시 */ }
+    }
     var docUrl = doc ? doc.getUrl() : '';
     try { if (doc) doc.saveAndClose(); } catch (eSave) { /* 무시 */ }
     return { ok: !!docUrl, dateStr: dateStr, docUrl: docUrl, error: docUrl ? '' : '오늘 문서를 만들지 못했어요.' };
